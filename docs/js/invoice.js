@@ -261,3 +261,302 @@ ACTIONS['invoice-save-pdf'] = async (d) => {
   const b = await invBlob(d.id); if (!b) return;
   await shareOrSave(b.pdfBlob, b.name + '.pdf'); toast('تم تنزيل ملف PDF');
 };
+
+
+/* ---- المساعد (bundled here: it needs ACTIONS from actions.js) ---- */
+/* ============================================================
+   المساعد: local Arabic Q&A over the app's own data.
+   No network. Every number is computed from IndexedDB.
+   ============================================================ */
+
+const AR_D = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
+
+/* strip diacritics, unify letter shapes, latin digits, drop punctuation */
+function aNorm(s) {
+  return String(s || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[٠-٩]/g, (d) => AR_D[d])
+    .replace(/[إأآٱا]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ئ/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+const aHas = (t, words) => words.some((w) => t.includes(aNorm(w)));
+const aWord = (t, words) => words.some((w) => t.split(' ').includes(aNorm(w)));
+const BRAND_AR = { 'يوتيوب': 'youtube', 'سبوتيفاي': 'spotify', 'سبوتيفى': 'spotify', 'نتفليكس': 'netflix', 'شاهد': 'shahid', 'ديزني': 'disney', 'انغامي': 'anghami', 'جيميناي': 'gemini', 'جيميني': 'gemini', 'شات جي بي تي': 'chatgpt', 'كانفا': 'canva' };
+function aBrandText(t) {
+  let out = t;
+  for (const k of Object.keys(BRAND_AR)) if (t.includes(aNorm(k))) out += ' ' + BRAND_AR[k];
+  return out;
+}
+
+/* ---------------- dates ---------------- */
+function aToday() { return todayISO(); }
+function aShift(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function aPeriod(t) {
+  if (aHas(t, ['امبارح', 'انبارح', 'امس'])) return { key: 'yesterday', from: aShift(-1), to: aShift(-1), label: 'امبارح' };
+  if (aHas(t, ['النهارده', 'النهاردة', 'اليوم', 'دلوقتي'])) return { key: 'today', from: aToday(), to: aToday(), label: 'النهاردة' };
+  if (aHas(t, ['بكره', 'بكرة', 'غدا'])) return { key: 'tomorrow', from: aShift(1), to: aShift(1), label: 'بكرة' };
+  const nDays = t.match(/(?:خلال|في|بعد|الايام الجايه|الايام القادمه|خلال)?\s*(\d+)\s*(?:يوم|ايام)/);
+  if (nDays && aHas(t, ['خلال', 'بعد', 'الايام', 'الجايه', 'القادمه', 'فاضل', 'باقي'])) {
+    const n = clampInt(nDays[1], 1, 365);
+    return { key: 'days', from: aToday(), to: aShift(n), label: 'خلال ' + n + ' يوم' };
+  }
+  if (aHas(t, ['الاسبوع', 'اسبوع', '7 ايام'])) return { key: 'week', from: aShift(-6), to: aToday(), label: 'الأسبوع ده' };
+  if (aHas(t, ['الشهر', 'شهر'])) return { key: 'month', from: aToday().slice(0, 8) + '01', to: aToday(), label: 'الشهر ده' };
+  return null;
+}
+
+/* ---------------- entity match ---------------- */
+function aCustomer(t) {
+  const rows = S.data.customers || [];
+  let best = null;
+  for (const c of rows) {
+    const n = aNorm(c.name);
+    if (!n) continue;
+    if (t.includes(n)) { if (!best || n.length > aNorm(best.name).length) best = c; continue; }
+    const parts = n.split(' ').filter((w) => w.length > 2);
+    if (parts.length && parts.every((w) => t.includes(w))) { if (!best) best = c; continue; }
+    if (parts.some((w) => t.split(' ').includes(w))) { if (!best) best = c; }
+  }
+  return best;
+}
+function aCustomersNamed(t) {
+  const rows = S.data.customers || [];
+  return rows.filter((c) => {
+    const n = aNorm(c.name);
+    return n && (t.includes(n) || n.split(' ').filter((w) => w.length > 2).some((w) => t.includes(w)));
+  });
+}
+function aService(t) {
+  t = aBrandText(t);
+  const prods = S.data.products || [];
+  let best = null;
+  for (const p of prods) {
+    const n = aNorm(p.name);
+    if (t.includes(n)) { if (!best || n.length > aNorm(best.name).length) best = p; continue; }
+    const key = n.split(' ')[0];
+    if (key && key.length > 2 && t.includes(key)) { if (!best) best = p; }
+  }
+  if (best) return best;
+  for (const pl of S.data.platforms || []) {
+    const n = aNorm(pl.name);
+    if (n && t.includes(n)) { const hit = prods.filter((p) => p.platformId === pl.id); if (hit.length) return hit[0]; }
+  }
+  return null;
+}
+
+/* ---------------- data helpers ---------------- */
+function aAvailable(p) {
+  const accs = accountsOfProduct(p.id);
+  if (accs.length) return freeSeatsOfProduct(p.id);
+  return num(p.qty);
+}
+function aOrderDate(o) { return String(o.createdAt || '').slice(0, 10); }
+function aActiveOrders() { return (S.data.orders || []).filter((o) => o.status !== 'ملغي'); }
+function aProfit(o) {
+  return (o.items || []).reduce((sum, it) => {
+    const p = byId('products', it.productId);
+    const buy = p ? num(p.purchasePrice) : 0;
+    return sum + (num(it.unitPrice) - buy) * num(it.qty || 1);
+  }, 0);
+}
+function aInRange(date, per) { return (!per || (date >= per.from && date <= per.to)); }
+function aList(lines, max) {
+  const l = lines.slice(0, max || 5);
+  return l;
+}
+
+/* ---------------- the answer ---------------- */
+function aAnswer(raw) {
+  const t = aNorm(raw);
+  const per = aPeriod(t);
+  const cust = aCustomer(t);
+  const svc = aService(t);
+  const numM = t.match(/\d+/);
+
+  if (!t) return { text: 'اكتب سؤالك وأنا أحسبه من بياناتك.' };
+
+  /* accounts left for one service */
+  if (svc && aHas(t, ['كام حساب', 'حسابات متاحه', 'كام مكان', 'اماكن فاضيه', 'فاضي كام', 'متاح كام'])) {
+    const accs = accountsOfProduct(svc.id);
+    const free = aAvailable(svc);
+    const how = accs.length ? 'من ' + accs.length + ' حساب مشترك' : 'من غير حسابات مشتركة';
+    return { text: 'عندك ' + num(free) + ' متاح في ' + svc.name + ' (' + how + ').' };
+  }
+
+  /* services with no availability / one left */
+  if (aHas(t, ['خلص', 'خلصت', 'مفيش حساب', 'مفيش مكان', 'وقف']) && aHas(t, ['خدمه', 'خدمات', 'حساب', 'حسابات', 'متاح', 'اماكن'])) {
+    const out = (S.data.products || []).filter((p) => aAvailable(p) <= 0);
+    return out.length
+      ? { text: 'الخدمات اللي مفيش فيها متاح:', list: out.map((p) => p.name) }
+      : { text: 'كل الخدمات فيها متاح، مفيش حاجة خلصت.' };
+  }
+  if (aHas(t, ['فاضل', 'اخر حساب', 'حساب واحد', 'قرب يخلص'])) {
+    const one = (S.data.products || []).filter((p) => aAvailable(p) === 1);
+    return one.length
+      ? { text: 'الخدمات اللي فاضلها حساب واحد بس:', list: one.map((p) => p.name) }
+      : { text: 'مفيش خدمة فاضلها حساب واحد بس.' };
+  }
+
+  /* best / worst selling */
+  if (aHas(t, ['اكتر', 'افضل', 'اعلي', 'احسن']) && aHas(t, ['بيع', 'مبيع', 'بيتباع', 'خدمه', 'خدمات'])) {
+    const stat = (S.data.products || []).map((p) => {
+      const items = aActiveOrders().flatMap((o) => (o.items || []).filter((it) => it.productId === p.id));
+      return { p, qty: items.reduce((n, it) => n + num(it.qty || 1), 0) };
+    }).sort((a, b) => b.qty - a.qty);
+    const top = stat[0];
+    if (!top || !top.qty) return { text: 'مفيش مبيعات مسجلة لسه، فمش عارف أقول أكتر خدمة.' };
+    const tied = stat.filter((x) => x.qty === top.qty);
+    if (tied.length > 1) return { text: 'مفيش خدمة متقدمة، دول متساويين بعدد ' + top.qty + ' اشتراك كل واحدة:', list: tied.map((x) => x.p.name) };
+    return { text: 'أكتر خدمة بتبيعها ' + top.p.name + ' بعدد ' + top.qty + ' اشتراك.', list: stat.slice(1, 3).filter((x) => x.qty).map((x) => x.p.name + ' — ' + x.qty) };
+  }
+  if (aHas(t, ['اقل', 'اضعف', 'اسوا']) && aHas(t, ['بيع', 'مبيع', 'خدمه', 'خدمات'])) {
+    const stat = (S.data.products || []).map((p) => {
+      const items = aActiveOrders().flatMap((o) => (o.items || []).filter((it) => it.productId === p.id));
+      return { p, qty: items.reduce((n, it) => n + num(it.qty || 1), 0) };
+    }).sort((a, b) => a.qty - b.qty);
+    const low = stat[0];
+    if (!low) return { text: 'مفيش خدمات مسجلة.' };
+    const tied = stat.filter((x) => x.qty === low.qty);
+    if (tied.length > 1) return { text: 'دول أقل خدمات مبيعاً ومتساويين بعدد ' + low.qty + ' اشتراك:', list: tied.map((x) => x.p.name) };
+    return { text: 'أقل خدمة بتبيعها ' + low.p.name + ' بعدد ' + low.qty + ' اشتراك.' };
+  }
+
+  /* expiring subscriptions */
+  if (aHas(t, ['ينتهي', 'هينتهي', 'تنتهي', 'بيخلص', 'هيخلص', 'ينتهوا', 'نهايته'])) {
+    const p = per ? (per.key === 'week' ? { from: aToday(), to: aShift(7), label: 'خلال أسبوع' }
+      : per.key === 'month' ? { from: aToday(), to: aShift(30), label: 'خلال شهر' }
+      : per) : { from: aToday(), to: aShift(7), label: 'خلال أسبوع' };
+    const rows = (S.data.subscriptions || []).filter((s) => !s.cancelled && s.endAt >= p.from && s.endAt <= p.to);
+    if (!rows.length) return { text: 'مفيش اشتراك بينتهي ' + p.label + '.' };
+    return {
+      text: rows.length + ' اشتراك بينتهي ' + p.label + ':',
+      list: rows.slice(0, 6).map((s) => customerName(s.customerId) + ' — ' + productName(s.productId) + ' · ' + fmtDate(s.endAt)),
+    };
+  }
+
+  /* money owed / unpaid */
+  if (aHas(t, ['مدفعش', 'مستحق', 'عليه فلوس', 'لسه ما دفع', 'متحصل', 'فلوس']) || aWord(t, ['دين', 'مديون'])) {
+    const rows = aActiveOrders().filter((o) => o.status !== 'مكتمل');
+    if (!rows.length) return { text: 'كل الطلبات متكملة ومتحصلة، مفيش حد عليه فلوس.' };
+    const total = rows.reduce((n, o) => n + num(o.total), 0);
+    return {
+      text: rows.length + ' طلب لسه مش مكتمل بإجمالي ' + money(total) + ':',
+      list: rows.slice(0, 6).map((o) => customerName(o.customerId) + ' — ' + money(o.total) + ' · ' + o.status),
+    };
+  }
+
+  /* profit / earnings */
+  if (aHas(t, ['كسبت', 'ربح', 'كسب', 'مكسب', 'دخل', 'ايراد', 'مبيعات'])) {
+    const p = per || { from: aToday().slice(0, 8) + '01', to: aToday(), label: 'الشهر ده' };
+    const rows = aActiveOrders().filter((o) => aInRange(aOrderDate(o), p));
+    if (!rows.length) return { text: 'مفيش طلبات مسجلة ' + p.label + '.' };
+    const profit = rows.reduce((n, o) => n + aProfit(o), 0);
+    const sales = rows.reduce((n, o) => n + num(o.total), 0);
+    return { text: 'كسبت ' + money(profit) + ' ' + p.label + ' من ' + rows.length + ' طلب، وإجمالي البيع ' + money(sales) + '.' };
+  }
+
+  /* order counts */
+  if (aHas(t, ['كام طلب', 'عدد الطلبات', 'طلبات'])) {
+    if (per) {
+      const rows = aActiveOrders().filter((o) => aInRange(aOrderDate(o), per));
+      return { text: 'عندك ' + rows.length + ' طلب ' + per.label + '.' };
+    }
+    return { text: 'إجمالي الطلبات ' + aActiveOrders().length + '، منها ' + (S.data.orders.length - aActiveOrders().length) + ' ملغي.' };
+  }
+
+  /* customers by name */
+  if (aHas(t, ['اسمهم', 'اسمه', 'عملاء', 'عميل'])) {
+    const named = aCustomersNamed(t);
+    if (named.length) {
+      const rows = named.slice(0, 6).map((c) => {
+        const subs = (S.data.subscriptions || []).filter((s) => s.customerId === c.id && !s.cancelled && daysLeft(s.endAt) >= 0);
+        return c.name + (subs.length ? ' — ' + subs.length + ' اشتراك نشط' : ' — مفيش اشتراك نشط');
+      });
+      return { text: named.length === 1 ? 'لقيت عميل واحد:' : named.length + ' عميل بالاسم ده:', list: rows };
+    }
+  }
+
+  /* one customer's subscriptions */
+  if (cust) {
+    const subs = (S.data.subscriptions || []).filter((s) => s.customerId === cust.id && !s.cancelled);
+    const orders = aActiveOrders().filter((o) => o.customerId === cust.id);
+    if (!subs.length && !orders.length) return { text: cust.name + ' مسجل عندك بس لسه مفيش طلبات ولا اشتراكات.' };
+    const active = subs.filter((s) => daysLeft(s.endAt) >= 0);
+    return {
+      text: cust.name + ' عنده ' + orders.length + ' طلب و' + active.length + ' اشتراك نشط.',
+      list: subs.slice(0, 5).map((s) => productName(s.productId) + ' · بينتهي ' + fmtDate(s.endAt)),
+    };
+  }
+
+  /* one customer asked by name + subscriptions */
+  if (cust && aHas(t, ['اشتراك', 'اشتراكات', 'طلبات', 'عنده', 'بيانات'])) {
+    const subs = (S.data.subscriptions || []).filter((s) => s.customerId === cust.id && !s.cancelled);
+    const orders = aActiveOrders().filter((o) => o.customerId === cust.id);
+    const active = subs.filter((s) => daysLeft(s.endAt) >= 0);
+    return {
+      text: cust.name + ' عنده ' + orders.length + ' طلب و' + active.length + ' اشتراك نشط.',
+      list: subs.slice(0, 5).map((s) => productName(s.productId) + ' · بينتهي ' + fmtDate(s.endAt)),
+    };
+  }
+
+  /* customers count */
+  if (aHas(t, ['كام عميل', 'عدد العملاء', 'كام عميل عندي'])) {
+    return { text: 'عندك ' + (S.data.customers || []).length + ' عميل مسجل.' };
+  }
+
+  /* active subscriptions */
+  if (aHas(t, ['اشتراكات', 'اشتراك'])) {
+    const active = (S.data.subscriptions || []).filter((s) => !s.cancelled && daysLeft(s.endAt) >= 0);
+    const soon = active.filter((s) => daysLeft(s.endAt) <= 2);
+    return { text: 'عندك ' + active.length + ' اشتراك نشط، منهم ' + soon.length + ' بينتهي خلال يومين.' };
+  }
+
+  return { text: 'مش قادر أحسب ده من بياناتك.' };
+}
+
+/* ---------------- chat screen ---------------- */
+const CHAT_CHIPS = ['كام عميل عندي؟', 'كام كسبت الشهر ده؟', 'مين اشتراكه هينتهي خلال 3 أيام؟', 'إيه أكتر خدمة بتبيعها؟', 'مين عليه فلوس؟', 'الخدمات اللي حساباتها خلصت'];
+
+VIEWS.assistant = function () {
+  const msgs = S.ui.chat || [];
+  let body = '<div class="chat" id="chatList">';
+
+  body += msgs.map((m) => {
+    if (m.who === 'me') return '<div class="bub me">' + esc(m.text) + '</div>';
+    return '<div class="bub bot">' + esc(m.text) +
+      (m.list && m.list.length ? '<ul class="bub-list">' + m.list.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + '</div>';
+  }).join('');
+  if (S.ui.chatBusy) body += '<div class="bub bot typing"><i></i><i></i><i></i></div>';
+  body += '</div>';
+  body += '<div class="chatbar"><input id="chatInput" type="text" placeholder="اكتب سؤالك…" autocomplete="off">' +
+    '<button class="btn" data-act="chat-send" aria-label="إرسال">' + svg('send') + '</button></div>';
+  return { title: 'المساعد', back: '#/more', body, after: () => { const l = $('#chatList'); if (l) l.scrollTop = l.scrollHeight; } };
+};
+
+function aPush(text) {
+  S.ui.chat = S.ui.chat || [];
+  const v = String(text || '').trim();
+  if (!v) return;
+  S.ui.chat.push({ who: 'me', text: v });
+  S.ui.chatBusy = true;
+  render();
+  setTimeout(() => {
+    const a = aAnswer(v);
+    S.ui.chat.push({ who: 'bot', text: a.text, list: a.list });
+    S.ui.chatBusy = false;
+    render();
+  }, 420);
+}
+ACTIONS['chat-send'] = () => { const el = $('#chatInput'); if (el) aPush(el.value); };
+ACTIONS['chat-ask'] = (d) => aPush(d.q);
