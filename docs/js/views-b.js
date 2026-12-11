@@ -192,7 +192,8 @@ VIEWS.supplier = function (id) {
   body += buys.length ? '<div class="list">' + buys.map((b) => '<div class="item" data-act="purchase-edit" data-id="' + b.id + '">' +
     '<div class="grow"><div class="b small">' + esc(productName(b.productId)) + ' · ' + b.qty + ' اشتراك</div>' +
     '<div class="tiny muted">' + fmtDate(b.date) + ' · الوحدة ' + money(b.unitCost) + (b.note ? ' · ' + esc(b.note) : '') + '</div></div>' +
-    '<div class="b small">' + money(b.total) + '</div></div>').join('') + '</div>'
+    '<div class="b small" style="flex:0 0 auto;white-space:nowrap">' + money(b.total) + '</div>' +
+    '<button class="btn icon" style="flex:0 0 auto" data-act="purchase-delete" data-id="' + b.id + '" aria-label="حذف الشراء">' + svg('trash') + '</button></div>').join('') + '</div>'
     : '<div class="card small muted">لسه مفيش مشتريات مسجلة</div>';
   return { title: s.name, back: '#/suppliers', body };
 };
