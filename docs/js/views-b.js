@@ -1,3 +1,6 @@
+/* services he resells: seeded suggestions, he can type his own */
+const SERVICE_SEED = ['Spotify', 'Anghami', 'Gemini', 'YouTube Premium', 'Netflix', 'Shahid', 'Disney+', 'ChatGPT', 'Canva'];
+
 /* ============================================================
    Views part B: subscriptions, products, platforms, suppliers,
    shared accounts, backup, security, "more"
@@ -18,8 +21,8 @@ VIEWS.subs = function () {
       const c = byId('customers', s.customerId);
       return '<div class="item" data-act="go" data-route="#/sub/' + s.id + '">' +
         '<div class="avatar">' + esc((c ? c.name : '؟').slice(0, 1)) + '</div>' +
-        '<div class="grow"><div class="b ellipsis">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
-        '<div class="tiny muted ellipsis">' + esc(productName(s.productId)) + ' · حتى ' + fmtDate(s.endAt) + '</div></div>' +
+        '<div class="grow"><div class="b wrapname">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
+        '<div class="tiny muted clamp2">' + esc(productName(s.productId)) + ' · حتى ' + fmtDate(s.endAt) + '</div></div>' +
         subChip(s) + '</div>';
     }).join('') + '</div>' : emptyBox('مفيش اشتراكات في القسم ده', 'subs'));
   return { title: 'الاشتراكات', body, tab: 'subs' };
@@ -63,7 +66,7 @@ VIEWS.sub = function (id) {
 /* ---------------- more ---------------- */
 VIEWS.more = function () {
   const items = [
-    ['#/products', 'المنتجات', S.data.products.length + ' منتج', 'box'],
+    ['#/products', 'الخدمات', S.data.products.length + ' خدمة', 'box'],
     ['#/platforms', 'المنصات والتصنيفات', S.data.platforms.length + ' · ' + S.data.categories.length + ' تصنيف', 'tag'],
     ['#/suppliers', 'الموردون والمشتريات', S.data.suppliers.length + ' مورد', 'truck'],
     ['#/accounts', 'الحسابات المشتركة', S.data.accounts.length + ' حساب', 'key'],
@@ -87,19 +90,19 @@ VIEWS.products = function () {
     const free = freeSeatsOfProduct(p.id);
     return '<div class="item" data-act="go" data-route="#/product/' + p.id + '">' +
       '<div class="thumb">' + (p.logo ? '<img src="' + p.logo + '" alt="">' : esc(p.name.slice(0, 1))) + '</div>' +
-      '<div class="grow"><div class="b ellipsis">' + esc(p.name) + '</div>' +
-      '<div class="tiny muted ellipsis">' + esc(platformOf(p.id) || 'بدون منصة') + (catOf(p.id) ? ' · ' + esc(catOf(p.id)) : '') + '</div>' +
+      '<div class="grow"><div class="b wrapname">' + esc(p.name) + '</div>' +
+      '<div class="tiny muted clamp2">' + esc(platformOf(p.id) || 'بدون منصة') + (catOf(p.id) ? ' · ' + esc(catOf(p.id)) : '') + '</div>' +
       '<div class="tiny muted">بيع ' + money(p.salePrice) + ' · شراء ' + money(p.purchasePrice) + ' · ' + p.durationDays + ' يوم' +
-      (accs.length ? ' · أماكن فاضية ' + free : ' · مخزون ' + (p.qty || 0)) + '</div></div>' +
+      (accs.length ? ' · أماكن فاضية ' + free : ' · حسابات متاحة ' + (p.qty || 0)) + '</div></div>' +
       (p.active === false ? '<span class="chip gray">موقوف</span>' : '') + '</div>';
-  }).join('') + '</div>' : emptyBox('مفيش منتجات. ضيف منصة ومنتج الأول', 'box');
-  return { title: 'المنتجات', sub: rows.length + ' منتج', back: '#/more', body, fab: { act: 'go', route: '#/product/new', icon: 'plus', label: 'منتج جديد' } };
+  }).join('') + '</div>' : emptyBox('مفيش خدمات. ضيف خدمة الأول', 'box');
+  return { title: 'الخدمات', sub: rows.length + ' خدمة', back: '#/more', body, fab: { act: 'go', route: '#/product/new', icon: 'plus', label: 'خدمة جديدة' } };
 };
 
 VIEWS.product = function (id) {
   const isNew = id === 'new';
   const p = isNew ? { name: '', platformId: '', categoryId: '', purchasePrice: '', salePrice: '', durationDays: 30, qty: 1, logo: null, active: true } : byId('products', id);
-  if (!p) return { title: 'المنتج', back: '#/products', body: emptyBox('المنتج مش موجود') };
+  if (!p) return { title: 'الخدمة', back: '#/products', body: emptyBox('الخدمة مش موجودة') };
   const plats = S.data.platforms.map((x) => '<option value="' + x.id + '"' + (x.id === p.platformId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
   const cats = S.data.categories.map((x) => '<option value="' + x.id + '"' + (x.id === p.categoryId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
   const body = '<form data-form="product-save" data-id="' + (isNew ? '' : p.id) + '">' +
@@ -107,8 +110,9 @@ VIEWS.product = function (id) {
     '<input type="file" id="logoInput" accept="image/*" class="hidden">' +
     '<button type="button" class="logo-pick" data-act="pick-logo" aria-label="شعار">' +
     (p.logo ? '<img id="logoPreview" src="' + p.logo + '" alt="">' : '<span id="logoPreview" class="tiny">شعار</span>') + '</button>' +
-    '<div class="grow"><div class="field" style="margin-bottom:8px"><label>اسم المنتج</label>' +
-    '<input name="name" type="text" value="' + esc(p.name) + '" placeholder="مثال: Netflix شهر" required></div></div></div>' +
+    '<div class="grow"><div class="field" style="margin-bottom:8px"><label>اسم الخدمة</label>' +
+    '<input name="name" type="text" value="' + esc(p.name) + '" placeholder="مثال: Spotify شهر" list="svcList" autocomplete="off" required>' +
+    '<datalist id="svcList">' + SERVICE_SEED.map((x) => '<option value="' + x + '"></option>').join('') + '</datalist></div></div></div>' +
     '<div class="field"><label>المنصة</label><div class="row"><select name="platformId" id="f_platform" class="grow"><option value="">— بدون —</option>' + plats + '</select>' +
     '<button type="button" class="btn icon" data-act="platform-quick" aria-label="منصة جديدة">' + svg('plus') + '</button></div></div>' +
     '<div class="field"><label>التصنيف</label><div class="row"><select name="categoryId" id="f_category" class="grow"><option value="">— بدون —</option>' + cats + '</select>' +
@@ -116,14 +120,14 @@ VIEWS.product = function (id) {
     '<div class="grid2"><div class="field"><label>سعر الشراء</label><input name="purchasePrice" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(p.purchasePrice) + '"></div>' +
     '<div class="field"><label>سعر البيع</label><input name="salePrice" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(p.salePrice) + '" required></div></div>' +
     '<div class="grid2"><div class="field"><label>مدة الاشتراك (يوم)</label><input name="durationDays" type="number" inputmode="numeric" min="1" step="1" value="' + (p.durationDays || 30) + '"></div>' +
-    '<div class="field"><label>الكمية المتاحة</label><input name="qty" type="number" inputmode="numeric" min="0" step="1" value="' + (p.qty || 0) + '"></div></div>' +
+    '<div class="field"><label>عدد الحسابات المتاحة</label><input name="qty" type="number" inputmode="numeric" min="0" step="1" value="' + (p.qty || 0) + '"></div></div>' +
     '<label class="row small" style="gap:8px;margin-top:4px"><input type="checkbox" name="active" ' + (p.active !== false ? 'checked' : '') + '> متاح للبيع</label>' +
-    '<div class="hint" style="margin-top:8px">لو المنتج ليه حسابات مشتركة، الأماكن هي المخزون الحقيقي والكمية هنا للعرض بس.</div>' +
+    '<div class="hint" style="margin-top:8px">لو الخدمة ليها حسابات مشتركة، الأماكن الفاضية هي اللي بتحدد المتاح فعلاً، والرقم هنا للعرض بس.</div>' +
     '</div>' +
-    '<button class="btn block" type="submit">حفظ المنتج</button>' +
-    (isNew ? '' : '<div class="spacer"></div><button class="btn danger block" type="button" data-act="product-delete" data-id="' + p.id + '">' + svg('trash') + ' حذف المنتج</button>') +
+    '<button class="btn block" type="submit">حفظ الخدمة</button>' +
+    (isNew ? '' : '<div class="spacer"></div><button class="btn danger block" type="button" data-act="product-delete" data-id="' + p.id + '">' + svg('trash') + ' حذف الخدمة</button>') +
     '</form>';
-  return { title: isNew ? 'منتج جديد' : 'تعديل منتج', back: '#/products', body };
+  return { title: isNew ? 'خدمة جديدة' : 'تعديل خدمة', back: '#/products', body };
 };
 
 /* ---------------- platforms & categories ---------------- */
@@ -135,7 +139,7 @@ VIEWS.platforms = function () {
     const n = S.data.products.filter((p) => p.platformId === pl.id).length;
     return '<div class="item" data-act="platform-edit" data-id="' + pl.id + '">' +
       '<div class="thumb">' + (pl.logo ? '<img src="' + pl.logo + '" alt="">' : esc(pl.name.slice(0, 1))) + '</div>' +
-      '<div class="grow"><div class="b">' + esc(pl.name) + '</div><div class="tiny muted">' + n + ' منتج</div></div>' +
+      '<div class="grow"><div class="b">' + esc(pl.name) + '</div><div class="tiny muted">' + n + ' خدمة</div></div>' +
       svg('edit', 'muted') + '</div>';
   }).join('') + '</div>' : emptyBox('مفيش منصات لسه', 'tag');
 
@@ -143,10 +147,10 @@ VIEWS.platforms = function () {
     '<button class="btn sm" data-act="category-new">' + svg('plus') + ' تصنيف</button></div>';
   body += S.data.categories.length ? '<div class="card tight">' + S.data.categories.map((c) =>
     '<div class="line-item"><div class="grow"><div class="small b">' + esc(c.name) + '</div>' +
-    '<div class="tiny muted">' + S.data.products.filter((p) => p.categoryId === c.id).length + ' منتج</div></div>' +
+    '<div class="tiny muted">' + S.data.products.filter((p) => p.categoryId === c.id).length + ' خدمة</div></div>' +
     '<button class="btn icon" data-act="category-edit" data-id="' + c.id + '">' + svg('edit') + '</button>' +
     '<button class="btn icon" data-act="category-delete" data-id="' + c.id + '">' + svg('trash') + '</button></div>').join('') + '</div>'
-    : '<div class="card small muted">مفيش تصنيفات. التصنيف بيساعدك ترتب المنتجات (مثلاً: أفلام، موسيقى، تعليم).</div>';
+    : '<div class="card small muted">مفيش تصنيفات. التصنيف بيساعدك ترتب الخدمات (مثلاً: موسيقى، فيديو، أدوات).</div>';
   return { title: 'المنصات والتصنيفات', back: '#/more', body };
 };
 
@@ -179,7 +183,7 @@ VIEWS.supplier = function (id) {
   body += '<div class="row between" style="margin:14px 2px 8px"><div class="b">المشتريات</div>' +
     '<button class="btn sm" data-act="purchase-new" data-id="' + s.id + '">' + svg('plus') + ' شراء</button></div>';
   body += buys.length ? '<div class="list">' + buys.map((b) => '<div class="item" data-act="purchase-edit" data-id="' + b.id + '">' +
-    '<div class="grow"><div class="b small">' + esc(productName(b.productId)) + ' · ' + b.qty + ' قطعة</div>' +
+    '<div class="grow"><div class="b small">' + esc(productName(b.productId)) + ' · ' + b.qty + ' اشتراك</div>' +
     '<div class="tiny muted">' + fmtDate(b.date) + ' · الوحدة ' + money(b.unitCost) + (b.note ? ' · ' + esc(b.note) : '') + '</div></div>' +
     '<div class="b small">' + money(b.total) + '</div></div>').join('') + '</div>'
     : '<div class="card small muted">لسه مفيش مشتريات مسجلة</div>';
@@ -194,8 +198,8 @@ VIEWS.accounts = function () {
     const pct = Math.round((sold / Math.max(1, a.seatsTotal)) * 100);
     return '<div class="item" data-act="account-open" data-id="' + a.id + '">' +
       '<div class="thumb">' + svg('key') + '</div>' +
-      '<div class="grow"><div class="b ellipsis">' + esc(a.email) + '</div>' +
-      '<div class="tiny muted ellipsis">' + esc(productName(a.productId)) + '</div>' +
+      '<div class="grow"><div class="b wrapname" style="direction:ltr;text-align:right">' + esc(a.email) + '</div>' +
+      '<div class="tiny muted clamp2">' + esc(productName(a.productId)) + '</div>' +
       '<div class="bar" style="margin-top:6px"><i style="width:' + pct + '%"></i></div>' +
       '<div class="tiny muted" style="margin-top:3px">' + sold + ' مبيع من ' + a.seatsTotal + ' · فاضي ' + (a.seatsTotal - sold) + '</div></div></div>';
   }).join('') + '</div>' : emptyBox('ضيف حساب اشتراك فيه كذا مكان (Seat) وتبيعه لأكتر من عميل', 'key');
