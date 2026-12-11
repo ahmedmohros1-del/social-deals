@@ -106,6 +106,7 @@ VIEWS['order/new'] = function () {
     '<div class="field"><label>عدد الاشتراكات</label><input name="qty" id="f_qty" type="number" inputmode="numeric" min="1" step="1" value="1"></div>' +
     '<div class="field"><label>الخصم (ج.م)</label><input name="discount" id="f_discount" type="number" inputmode="decimal" min="0" step="0.5" value="0"></div>' +
     '</div>' +
+    '<div class="field"><label>مدفوع</label><input name="paid" id="f_paid" type="number" inputmode="decimal" min="0" step="0.5" placeholder="المبلغ اللي اتدفع فعلاً"><div class="hint">سيبها فاضية لو اتدفع كله.</div></div>' +
     '<div class="field"><label>طريقة الدفع</label><select name="paymentMethod">' +
     ['كاش', 'فودافون كاش', 'إنستاباي', 'تحويل بنكي', 'أخرى'].map((m) => '<option>' + m + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>الحالة</label><select name="status">' +
@@ -116,6 +117,7 @@ VIEWS['order/new'] = function () {
     '<div class="row between small"><span class="muted">الإجمالي قبل الخصم</span><span id="f_sub">0 ج.م</span></div>' +
     '<div class="row between small" style="margin-top:4px"><span class="muted">الخصم</span><span id="f_disc">0 ج.م</span></div>' +
     '<div class="row between" style="margin-top:8px"><span class="b">الإجمالي</span><span class="b" id="f_total" style="font-size:20px">0 ج.م</span></div>' +
+    '<div class="row between small" style="margin-top:4px"><span class="muted">الباقي</span><span id="f_due">0 ج.م</span></div>' +
     '<button class="btn block" style="margin-top:12px" type="submit">حفظ الطلب</button>' +
     '</div></form>';
 
@@ -190,7 +192,10 @@ function orderCalc() {
   const disc = Math.min(sub, Math.max(0, num(form.discount.value)));
   const total = Math.max(0, sub - disc);
   const set = (id, v) => { const n = $(id); if (n) n.textContent = v; };
+  const paidEl = $('#f_paid');
+  const paid = paidEl && paidEl.value !== '' ? Math.min(total, Math.max(0, num(paidEl.value))) : total;
   set('#f_sub', money(sub)); set('#f_disc', money(disc)); set('#f_total', money(total));
+  set('#f_due', money(Math.max(0, total - paid)));
 }
 
 /* ---------------- order detail ---------------- */
@@ -221,6 +226,8 @@ VIEWS.order = function (id) {
     '<div class="row between small"><span class="muted">الخصم</span><span>' + money(o.discount) + '</span></div>' +
     '<div class="row between" style="margin-top:6px"><span class="b">الإجمالي</span><span class="b">' + money(o.total) + '</span></div>' +
     '<div class="row between small" style="margin-top:6px"><span class="muted">طريقة الدفع</span><span>' + esc(o.paymentMethod || '—') + '</span></div>' +
+    '<div class="row between small" style="margin-top:4px"><span class="muted">مدفوع</span><span>' + money(orderPaidOf(o)) + '</span></div>' +
+    (owesOf(o) > 0 ? '<div class="row between small" style="margin-top:4px"><span class="muted">الباقي</span><span class="b" style="color:var(--danger)">' + money(owesOf(o)) + '</span></div>' : '') +
     (o.notes ? '<div class="row between small" style="margin-top:4px"><span class="muted">ملاحظات</span><span>' + esc(o.notes) + '</span></div>' : '') +
     '</div>';
 
