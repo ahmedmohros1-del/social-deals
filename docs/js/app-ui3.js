@@ -14,7 +14,7 @@ function subChip(sub) {
   return '<span class="chip ok">نشط · ' + d + ' يوم</span>';
 }
 const byId = (store, id) => (S.data[store] || []).find((x) => x.id === id);
-const productName = (id) => { const p = byId('products', id); return p ? p.name : 'منتج محذوف'; };
+const productName = (id) => { const p = byId('products', id); return p ? p.name : 'خدمة محذوفة'; };
 const customerName = (id) => { const c = byId('customers', id); return c ? c.name : 'عميل محذوف'; };
 const platformOf = (productId) => { const p = byId('products', productId); const pl = p && byId('platforms', p.platformId); return pl ? pl.name : ''; };
 const catOf = (productId) => { const p = byId('products', productId); const c = p && byId('categories', p.categoryId); return c ? c.name : ''; };
