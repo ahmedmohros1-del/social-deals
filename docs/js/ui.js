@@ -1,0 +1,1 @@
+/* placeholder so the service worker precache list resolves */
