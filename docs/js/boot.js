@@ -30,9 +30,7 @@ function renderLock(mode, errText) {
     (isSetup ? '<div class="field"><label>تأكيد كلمة المرور</label><input name="pw2" type="password" required></div>' : '') +
     '<button class="btn block" type="submit">' + (isSetup ? 'إنشاء وفتح' : 'فتح') + '</button>' +
     '</form>' +
-    '<div class="spacer"></div>' +
-    '<div class="warn">لو نسيت كلمة المرور، البيانات المشفرة (إيميلات وباسوردات الحسابات) مش هتقدر ترجعها. مفيش استرجاع ومفيش سيرفر.</div>' +
-    (isSetup ? '<div class="hint" style="margin-top:10px">كلمة المرور 4 حروف على الأقل. مفيش أي بيانات بتطلع من جهازك.</div>' : '') +
+    (isSetup ? '' : '<div class="hint" style="margin-top:10px;text-align:center">نسيت كلمة المرور؟ مفيش استرجاع. التحذير الكامل في المزيد ← الأمان.</div>') +
     '</div>';
 }
 
