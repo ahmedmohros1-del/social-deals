@@ -11,7 +11,7 @@ VIEWS.subs = function () {
   if (f === 'active') rows = all.filter((s) => !s.cancelled && daysLeft(s.endAt) >= 0);
   if (f === 'expiring') rows = all.filter((s) => !s.cancelled && daysLeft(s.endAt) >= 0 && daysLeft(s.endAt) <= 2);
   if (f === 'expired') rows = all.filter((s) => s.cancelled || daysLeft(s.endAt) < 0);
-  const seg = [['active', 'النشطة'], ['expiring', 'تنتهي قريبًا'], ['expired', 'المنتهية'], ['all', 'الكل']]
+  const seg = [['active', 'النشطة'], ['expired', 'المنتهية'], ['all', 'الكل']]
     .map(([k, l]) => '<button data-act="sub-filter" data-k="' + k + '" class="' + (f === k ? 'active' : '') + '">' + l + '</button>').join('');
   const body = '<div class="seg">' + seg + '</div>' +
     (rows.length ? '<div class="list">' + rows.map((s) => {
@@ -22,7 +22,7 @@ VIEWS.subs = function () {
         '<div class="tiny muted ellipsis">' + esc(productName(s.productId)) + ' · حتى ' + fmtDate(s.endAt) + '</div></div>' +
         subChip(s) + '</div>';
     }).join('') + '</div>' : emptyBox('مفيش اشتراكات في القسم ده', 'subs'));
-  return { title: 'الاشتراكات', sub: activeSubs().length + ' نشط · ' + expiringSubs(2).length + ' قرب يخلص', body, tab: 'subs' };
+  return { title: 'الاشتراكات', body, tab: 'subs' };
 };
 
 VIEWS.sub = function (id) {
@@ -68,7 +68,7 @@ VIEWS.more = function () {
     ['#/suppliers', 'الموردون والمشتريات', S.data.suppliers.length + ' مورد', 'truck'],
     ['#/accounts', 'الحسابات المشتركة', S.data.accounts.length + ' حساب', 'key'],
     ['#/backup', 'النسخ الاحتياطي', needsBackup() ? 'محتاج نسخة' : 'آخر نسخة ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)), 'db'],
-    ['#/security', 'الأمان وكلمة المرور', 'تغيير كلمة المرور', 'lock'],
+    ['#/security', 'الأمان وكلمة المرور', '', 'lock'],
   ];
   const body = '<div class="list">' + items.map(([route, title, sub, icon]) =>
     '<div class="item" data-act="go" data-route="' + route + '">' +
