@@ -96,7 +96,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (!t || !t.id) return;
-  if (t.id === 'f_product' || t.id === 'f_qty' || t.id === 'f_discount') {
+  if (t.id === 'f_product' || t.id === 'f_qty' || t.id === 'f_discount' || t.id === 'f_paid') {
     if (t.id === 'f_product') orderRefresh(); else orderCalc();
   }
   if (t.id === 'custSearch') {
@@ -143,9 +143,31 @@ ACTIONS['copy-error'] = async () => {
 window.addEventListener('error', (e) => { if (!S.locked) showError(e.error || new Error(e.message)); });
 
 /* ---------- service worker (only on a real https origin) ---------- */
+/* ---------- "new version" prompt ---------- */
+function showUpdateBar() {
+  if (document.getElementById('updateBar')) return;
+  const el = document.createElement('div');
+  el.id = 'updateBar';
+  el.className = 'updatebar';
+  el.innerHTML = '<span>فيه نسخة جديدة من التطبيق</span><button type="button" id="updateNow">حدّث دلوقتي</button>';
+  document.body.appendChild(el);
+  el.querySelector('#updateNow').addEventListener('click', () => { location.reload(); });
+}
+let hadController = !!navigator.serviceWorker.controller;
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* offline install is optional */ });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      setTimeout(() => { reg.update().catch(() => {}); }, 4000);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        if (!w) return;
+        w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar(); });
+      });
+    }).catch(() => { /* offline install is optional */ });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) showUpdateBar();
+      hadController = true;
+    });
   });
 }
 
