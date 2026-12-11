@@ -535,6 +535,16 @@ ACTIONS['supplier-delete'] = (d) => {
 };
 ACTIONS['purchase-new'] = (d) => purchaseSheet(d.id, null);
 ACTIONS['purchase-edit'] = (d) => { const b = byId('purchases', d.id); if (b) purchaseSheet(b.supplierId, b); };
+ACTIONS['purchase-delete'] = (d) => {
+  const b = byId('purchases', d.id); if (!b) return;
+  const p = byId('products', b.productId);
+  askConfirm('حذف عملية الشراء؟', esc(productName(b.productId)) + ' · ' + b.qty + ' اشتراك · ' + money(b.total) +
+    '. هيتشالوا من المتاح في الخدمة كمان.', 'حذف', async () => {
+    await dbDel('purchases', b.id);
+    if (p) await dbPut('products', Object.assign({}, p, { qty: Math.max(0, num(p.qty) - num(b.qty)) }));
+    await loadAll(); render(); toast('تم الحذف');
+  }, true);
+};
 function purchaseSheet(supplierId, existing) {
   const b = existing || { productId: '', qty: 1, unitCost: 0, date: todayISO(), note: '' };
   const prods = S.data.products.map((p) => '<option value="' + p.id + '"' + (p.id === b.productId ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
