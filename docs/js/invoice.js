@@ -44,7 +44,7 @@ function drawInvoice(order) {
   ctx.textAlign = 'left';
   ctx.font = '700 16px "Segoe UI", Tahoma, Arial';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(fmtDate(String(order.createdAt).slice(0, 10)), pad, 62);
+  ctx.fillText(fmtDate(isoLocalDate(order.createdAt)), pad, 62);
   ctx.font = '400 13px "Segoe UI", Tahoma, Arial';
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   ctx.fillText('العملة: جنيه مصري', pad, 92);
@@ -300,7 +300,7 @@ function aToday() { return todayISO(); }
 function aShift(n) {
   const d = new Date();
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return todayISO(d);
 }
 function aPeriod(t) {
   if (aHas(t, ['امبارح', 'انبارح', 'امس'])) return { key: 'yesterday', from: aShift(-1), to: aShift(-1), label: 'امبارح' };
@@ -361,7 +361,7 @@ function aAvailable(p) {
   if (accs.length) return freeSeatsOfProduct(p.id);
   return num(p.qty);
 }
-function aOrderDate(o) { return String(o.createdAt || '').slice(0, 10); }
+function aOrderDate(o) { return isoLocalDate(o.createdAt); }
 function aActiveOrders() { return (S.data.orders || []).filter((o) => o.status !== 'ملغي'); }
 function aProfit(o) {
   return (o.items || []).reduce((sum, it) => {
