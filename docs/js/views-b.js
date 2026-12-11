@@ -23,7 +23,8 @@ VIEWS.subs = function () {
         '<div class="avatar">' + esc((c ? c.name : '؟').slice(0, 1)) + '</div>' +
         '<div class="grow"><div class="b wrapname">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
         '<div class="tiny muted clamp2">' + esc(productName(s.productId)) + ' · حتى ' + fmtDate(s.endAt) + '</div></div>' +
-        subChip(s) + '</div>';
+        subChip(s) +
+        '<button class="btn icon" style="flex:0 0 auto" data-act="sub-edit" data-id="' + s.id + '" aria-label="تعديل الاشتراك">' + svg('edit') + '</button></div>';
     }).join('') + '</div>' : emptyBox('مفيش اشتراكات في القسم ده', 'subs'));
   return { title: 'الاشتراكات', body, tab: 'subs' };
 };
@@ -92,9 +93,10 @@ VIEWS.products = function () {
       '<div class="thumb">' + (p.logo ? '<img src="' + p.logo + '" alt="">' : esc(p.name.slice(0, 1))) + '</div>' +
       '<div class="grow"><div class="b wrapname">' + esc(p.name) + '</div>' +
       '<div class="tiny muted clamp2">' + esc(platformOf(p.id) || 'بدون منصة') + (catOf(p.id) ? ' · ' + esc(catOf(p.id)) : '') + '</div>' +
-      '<div class="tiny muted">بيع ' + money(p.salePrice) + ' · شراء ' + money(p.purchasePrice) + ' · ' + p.durationDays + ' يوم' +
-      (accs.length ? ' · أماكن فاضية ' + free : ' · حسابات متاحة ' + (p.qty || 0)) + '</div></div>' +
-      (p.active === false ? '<span class="chip gray">موقوف</span>' : '') + '</div>';
+      '<div class="tiny muted">بيع ' + money(p.salePrice) + ' · شراء ' + money(p.purchasePrice) + ' · ' + p.durationDays + ' يوم</div>' +
+      '<div class="tiny muted">' + (accs.length ? 'أماكن فاضية ' + free : 'حسابات متاحة ' + (p.qty || 0)) + '</div></div>' +
+      (p.active === false ? '<span class="chip gray">موقوف</span>' : '') +
+      '<button class="btn icon" style="flex:0 0 auto" data-act="product-edit" data-id="' + p.id + '" aria-label="تعديل الخدمة">' + svg('edit') + '</button></div>';
   }).join('') + '</div>' : emptyBox('مفيش خدمات. ضيف خدمة الأول', 'box');
   return { title: 'الخدمات', sub: rows.length + ' خدمة', back: '#/more', body, fab: { act: 'go', route: '#/product/new', icon: 'plus', label: 'خدمة جديدة' } };
 };
@@ -164,7 +166,8 @@ VIEWS.suppliers = function () {
       '<div class="thumb">' + svg('truck') + '</div>' +
       '<div class="grow"><div class="b">' + esc(s.name) + '</div>' +
       '<div class="tiny muted">' + buys.length + ' عملية شراء · ' + (s.phone ? ltr(s.phone) : 'بدون رقم') + '</div></div>' +
-      '<div class="b small">' + money(total) + '</div></div>';
+      '<div style="text-align:end;flex:0 0 auto"><div class="b small" style="white-space:nowrap">' + money(total) + '</div></div>' +
+      '<button class="btn icon" style="flex:0 0 auto" data-act="supplier-edit" data-id="' + s.id + '" aria-label="تعديل المورد">' + svg('edit') + '</button></div>';
   }).join('') + '</div>' : emptyBox('سجّل منين بتشتري الاشتراكات وبكام', 'truck'));
   return { title: 'الموردون', sub: rows.length + ' مورد', back: '#/more', body, fab: { act: 'supplier-new', icon: 'plus', label: 'مورد جديد' } };
 };
@@ -201,7 +204,8 @@ VIEWS.accounts = function () {
       '<div class="grow"><div class="b wrapname" style="direction:ltr;text-align:right">' + esc(a.email) + '</div>' +
       '<div class="tiny muted clamp2">' + esc(productName(a.productId)) + '</div>' +
       '<div class="bar" style="margin-top:6px"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="tiny muted" style="margin-top:3px">' + sold + ' مبيع من ' + a.seatsTotal + ' · فاضي ' + (a.seatsTotal - sold) + '</div></div></div>';
+      '<div class="tiny muted" style="margin-top:3px">' + sold + ' مبيع من ' + a.seatsTotal + ' · فاضي ' + (a.seatsTotal - sold) + '</div></div>' +
+      '<button class="btn icon" style="flex:0 0 auto" data-act="account-edit" data-id="' + a.id + '" aria-label="تعديل الحساب">' + svg('edit') + '</button></div>';
   }).join('') + '</div>' : emptyBox('ضيف حساب اشتراك فيه كذا مكان (Seat) وتبيعه لأكتر من عميل', 'key');
   return { title: 'الحسابات المشتركة', sub: rows.length + ' حساب', back: '#/more', body, fab: { act: 'account-new', icon: 'plus', label: 'حساب جديد' } };
 };
