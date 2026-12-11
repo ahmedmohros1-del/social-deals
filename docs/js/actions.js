@@ -87,17 +87,28 @@ FORMS['order-save'] = async function (form) {
 ACTIONS['order-edit-status'] = (d) => {
   const o = byId('orders', d.id);
   if (!o) return;
-  const opts = ['جديد', 'قيد التنفيذ', 'مكتمل', 'ملغي'].map((s) =>
-    '<button class="btn ' + (o.status === s ? '' : 'ghost') + ' block" style="margin-bottom:8px" data-act="order-set-status" data-id="' + o.id + '" data-s="' + s + '">' + s + '</button>').join('');
-  openSheet('<h2>حالة الطلب</h2><p class="sheet-sub">' + esc(o.number) + '</p>' + opts +
-    '<div class="sheet-actions"><button class="btn ghost" data-act="sheet-close">إغلاق</button></div>');
+  const opts = ['جديد', 'قيد التنفيذ', 'مكتمل', 'ملغي'].map((st) =>
+    '<option' + (o.status === st ? ' selected' : '') + '>' + st + '</option>').join('');
+  openSheet('<h2>تعديل الطلب</h2><p class="sheet-sub">' + esc(o.number) + ' · ' + esc(customerName(o.customerId)) + '</p>' +
+    '<form data-form="order-edit" data-id="' + o.id + '">' +
+    '<div class="field"><label>الحالة</label><select name="status">' + opts + '</select></div>' +
+    '<div class="field"><label>ملاحظات</label><textarea name="notes" placeholder="اختياري">' + esc(o.notes || '') + '</textarea></div>' +
+    '<div class="sheet-actions"><button type="button" class="btn ghost" data-act="sheet-close">إلغاء</button>' +
+    '<button type="submit" class="btn">حفظ</button></div></form>' +
+    '<div class="spacer"></div><button class="btn danger block" data-act="order-delete" data-id="' + o.id + '">' + svg('trash') + ' حذف الطلب</button>');
 };
-ACTIONS['order-set-status'] = async (d) => {
-  const o = byId('orders', d.id);
+FORMS['order-edit'] = async function (form) {
+  const o = byId('orders', form.dataset.id);
   if (!o) return;
+  await applyOrderStatus(o, form.status.value);
+  const fresh = byId('orders', o.id);
+  if (fresh) await dbPut('orders', Object.assign({}, fresh, { notes: form.notes.value.trim() }));
+  await loadAll(); closeSheet(); render(); toast('تم الحفظ');
+};
+async function applyOrderStatus(o, nextStatus) {
   const wasCancelled = o.status === 'ملغي';
-  const nowCancelled = d.s === 'ملغي';
-  await dbPut('orders', Object.assign({}, o, { status: d.s }));
+  const nowCancelled = nextStatus === 'ملغي';
+  await dbPut('orders', Object.assign({}, o, { status: nextStatus }));
   const sub = S.data.subscriptions.find((s) => s.orderId === o.id);
   if (sub) await dbPut('subscriptions', Object.assign({}, sub, { cancelled: nowCancelled }));
   if (nowCancelled && !wasCancelled && o.seatId) {
@@ -109,6 +120,11 @@ ACTIONS['order-set-status'] = async (d) => {
     if (seat && seat.releasedAt) await dbPut('seats', Object.assign({}, seat, { releasedAt: null }));
   }
   await loadAll();
+}
+ACTIONS['order-set-status'] = async (d) => {
+  const o = byId('orders', d.id);
+  if (!o) return;
+  await applyOrderStatus(o, d.s);
   closeSheet(); render(); toast('تم التحديث');
 };
 ACTIONS['order-delete'] = (d) => {
@@ -158,7 +174,12 @@ FORMS['customer-save'] = async function (form) {
 ACTIONS['customer-delete'] = (d) => {
   const c = byId('customers', d.id); if (!c) return;
   const n = S.data.orders.filter((o) => o.customerId === c.id).length;
-  askConfirm('حذف ' + c.name + '؟', n ? 'عنده ' + n + ' طلب مسجل. الطلبات هتفضل موجودة بس بدون اسم عميل.' : 'مفيش طلبات مرتبطة بيه.', 'حذف', async () => {
+  const subs = S.data.subscriptions.filter((x) => x.customerId === c.id).length;
+  if (n || subs) {
+    askConfirm('مش هينفع يتحذف', 'عليه ' + n + ' طلب و' + subs + ' اشتراك. حذف العميل هيسيب طلبات من غير اسم. احذف الطلبات الأول لو لازم.', 'تمام', () => {});
+    return;
+  }
+  askConfirm('حذف ' + c.name + '؟', 'مفيش طلبات مرتبطة بيه.', 'حذف', async () => {
     await dbDel('customers', c.id); await loadAll(); go('#/customers'); toast('تم الحذف');
   }, true);
 };
@@ -190,6 +211,37 @@ ACTIONS['wa-customer'] = (d) => {
 };
 
 /* ---------- subscriptions ---------- */
+ACTIONS['sub-edit'] = (d) => {
+  const sub = byId('subscriptions', d.id); if (!sub) return;
+  const o = byId('orders', sub.orderId);
+  const item = o && (o.items || []).find((it) => it.productId === sub.productId);
+  openSheet('<h2>تعديل الاشتراك</h2><p class="sheet-sub">' + esc(customerName(sub.customerId)) + ' · ' + esc(productName(sub.productId)) + '</p>' +
+    '<form data-form="sub-save" data-id="' + sub.id + '">' +
+    '<div class="grid2"><div class="field"><label>البداية</label><input name="startAt" type="date" value="' + esc(sub.startAt) + '"></div>' +
+    '<div class="field"><label>النهاية</label><input name="endAt" type="date" value="' + esc(sub.endAt) + '"></div></div>' +
+    (item ? '<div class="field"><label>السعر (ج.م)</label><input name="price" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(item.unitPrice) + '">' +
+      '<div class="hint">السعر جزء من الطلب ' + esc(o.number) + '، والتعديل هنا بيحدّث الطلب كمان.</div></div>' : '') +
+    '<div class="sheet-actions"><button type="button" class="btn ghost" data-act="sheet-close">إلغاء</button>' +
+    '<button type="submit" class="btn">حفظ</button></div></form>' +
+    '<div class="spacer"></div><button class="btn danger block" data-act="sub-delete" data-id="' + sub.id + '">' + svg('trash') + ' حذف الاشتراك</button>');
+};
+FORMS['sub-save'] = async function (form) {
+  const sub = byId('subscriptions', form.dataset.id); if (!sub) return;
+  const startAt = form.startAt.value || sub.startAt;
+  const endAt = form.endAt.value || sub.endAt;
+  if (endAt < startAt) { toast('النهاية قبل البداية'); return; }
+  await dbPut('subscriptions', Object.assign({}, sub, { startAt, endAt }));
+  const o = byId('orders', sub.orderId);
+  if (o && form.price) {
+    const price = num(form.price.value);
+    const items = (o.items || []).map((it) => it.productId === sub.productId
+      ? Object.assign({}, it, { unitPrice: price, lineTotal: price * num(it.qty || 1) }) : it);
+    const subtotal = items.reduce((n, it) => n + num(it.lineTotal), 0);
+    const discount = Math.min(num(o.discount), subtotal);
+    await dbPut('orders', Object.assign({}, o, { items, subtotal, discount, total: subtotal - discount }));
+  }
+  await loadAll(); closeSheet(); render(); toast('تم الحفظ');
+};
 ACTIONS['sub-renew'] = (d) => {
   const s = byId('subscriptions', d.id); if (!s) return;
   const p = byId('products', s.productId);
@@ -264,9 +316,23 @@ FORMS['product-save'] = async function (form) {
   S.ui.productLogo = null;
   await loadAll(); go('#/products'); toast('تم حفظ الخدمة');
 };
+ACTIONS['product-edit'] = (d) => go('#/product/' + d.id);
 ACTIONS['product-delete'] = (d) => {
   const p = byId('products', d.id); if (!p) return;
-  askConfirm('حذف ' + p.name + '؟', 'الخدمة هتتشال من القائمة. الطلبات القديمة هتفضل بسعرها.', 'حذف', async () => {
+  const orders = S.data.orders.filter((o) => (o.items || []).some((it) => it.productId === p.id)).length;
+  const subs = S.data.subscriptions.filter((x) => x.productId === p.id).length;
+  const accs = S.data.accounts.filter((a) => a.productId === p.id).length;
+  const buys = S.data.purchases.filter((b) => b.productId === p.id).length;
+  if (orders || subs || accs || buys) {
+    const bits = [];
+    if (orders) bits.push(orders + ' طلب');
+    if (subs) bits.push(subs + ' اشتراك');
+    if (accs) bits.push(accs + ' حساب مشترك');
+    if (buys) bits.push(buys + ' عملية شراء');
+    askConfirm('مش هينفع تتحذف', 'الخدمة مستخدمة في ' + bits.join(' · ') + '. تقدر تقفلها من «متاح للبيع» بدل الحذف، أو تحذف المرتبط بيها الأول.', 'تمام', () => {});
+    return;
+  }
+  askConfirm('حذف ' + p.name + '؟', 'الخدمة هتتشال من القائمة نهائي.', 'حذف', async () => {
     await dbDel('products', p.id); await loadAll(); go('#/products'); toast('تم الحذف');
   }, true);
 };
@@ -319,7 +385,12 @@ FORMS['platform-save'] = async function (form) {
 };
 ACTIONS['platform-delete'] = (d) => {
   const p = byId('platforms', d.id); if (!p) return;
-  askConfirm('حذف منصة ' + p.name + '؟', 'الخدمات المرتبطة بيها هتفضل بس من غير منصة.', 'حذف', async () => {
+  const n = S.data.products.filter((x) => x.platformId === p.id).length;
+  if (n) {
+    askConfirm('مش هينفع تتحذف', n + ' خدمة مربوطة بالمنصة دي. غيّر منصتهم الأول أو سيبها.', 'تمام', () => {});
+    return;
+  }
+  askConfirm('حذف منصة ' + p.name + '؟', 'مفيش خدمات مربوطة بيها.', 'حذف', async () => {
     await dbDel('platforms', p.id); await loadAll(); closeSheet(); render(); toast('تم الحذف');
   }, true);
 };
@@ -344,7 +415,12 @@ FORMS['category-save'] = async function (form) {
 };
 ACTIONS['category-delete'] = (d) => {
   const c = byId('categories', d.id); if (!c) return;
-  askConfirm('حذف تصنيف ' + c.name + '؟', 'الخدمات هتفضل موجودة من غير تصنيف.', 'حذف', async () => {
+  const n = S.data.products.filter((x) => x.categoryId === c.id).length;
+  if (n) {
+    askConfirm('مش هينفع يتحذف', n + ' خدمة في التصنيف ده. غيّر تصنيفهم الأول أو سيبهم.', 'تمام', () => {});
+    return;
+  }
+  askConfirm('حذف تصنيف ' + c.name + '؟', 'مفيش خدمات في التصنيف ده.', 'حذف', async () => {
     await dbDel('categories', c.id); await loadAll(); render(); toast('تم الحذف');
   }, true);
 };
@@ -372,7 +448,8 @@ FORMS['supplier-save'] = async function (form) {
 };
 ACTIONS['supplier-delete'] = (d) => {
   const s = byId('suppliers', d.id); if (!s) return;
-  askConfirm('حذف المورد ' + s.name + '؟', 'سجل المشتريات المرتبط بيه هيتحذف كمان.', 'حذف', async () => {
+  const n = S.data.purchases.filter((x) => x.supplierId === s.id).length;
+  askConfirm('حذف المورد ' + s.name + '؟', n ? 'هيتحذف معاه ' + n + ' عملية شراء مسجلة. الإجماليات هتتغير.' : 'مفيش مشتريات مرتبطة بيه.', 'حذف', async () => {
     await dbDel('suppliers', s.id);
     for (const b of S.data.purchases.filter((x) => x.supplierId === s.id)) await dbDel('purchases', b.id);
     await loadAll(); go('#/suppliers'); toast('تم الحذف');
@@ -411,27 +488,33 @@ FORMS['purchase-save'] = async function (form) {
 
 /* ---------- shared accounts ---------- */
 ACTIONS['account-new'] = () => accountSheet(null);
+ACTIONS['account-edit'] = (d) => accountSheet(byId('accounts', d.id));
 function accountSheet(existing) {
-  const prods = S.data.products.map((p) => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
+  const prods = S.data.products.map((p) => '<option value="' + p.id + '"' + (existing && existing.productId === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
   if (!prods) { toast('ضيف خدمة الأول'); return; }
-  return openSheet('<h2>حساب مشترك جديد</h2><p class="sheet-sub">حساب واحد فيه كذا مكان (Seat) تبيعه لأكتر من عميل</p>' +
-    '<form data-form="account-save">' +
+  const sold = existing ? seatsOf(existing.id).length : 0;
+  return openSheet('<h2>' + (existing ? 'تعديل الحساب' : 'حساب مشترك جديد') + '</h2>' +
+    '<p class="sheet-sub">' + (existing ? 'الحساب فيه ' + sold + ' مكان مبيع من ' + existing.seatsTotal : 'حساب واحد فيه كذا مكان (Seat) تبيعه لأكتر من عميل') + '</p>' +
+    '<form data-form="account-save" data-id="' + (existing ? existing.id : '') + '">' +
     '<div class="field"><label>الخدمة</label><select name="productId">' + prods + '</select></div>' +
-    '<div class="field"><label>الإيميل / اسم المستخدم</label><input name="email" type="text" required></div>' +
-    '<div class="field"><label>كلمة المرور</label><input name="password" type="text" placeholder="بتتخزن مشفرة AES-GCM"><div class="hint">بتتخزن مشفرة بمفتاح من كلمة مرور التطبيق. متظهرش غير لما تدوس «إظهار».</div></div>' +
-    '<div class="field"><label>عدد الأماكن (Seats)</label><input name="seatsTotal" type="number" inputmode="numeric" min="1" step="1" value="1"></div>' +
-    '<div class="field"><label>ملاحظات</label><input name="note" type="text"></div>' +
+    '<div class="field"><label>الإيميل / اسم المستخدم</label><input name="email" type="text" value="' + esc(existing ? existing.email : '') + '" required></div>' +
+    '<div class="field"><label>كلمة المرور</label><input name="password" type="text" placeholder="' + (existing ? 'سيبها فاضية لو مش هتتغير' : 'بتتخزن مشفرة AES-GCM') + '"><div class="hint">بتتخزن مشفرة بمفتاح من كلمة مرور التطبيق. متظهرش غير لما تدوس «إظهار».</div></div>' +
+    '<div class="field"><label>عدد الأماكن (Seats)</label><input name="seatsTotal" type="number" inputmode="numeric" min="1" step="1" value="' + (existing ? existing.seatsTotal : 1) + '"></div>' +
+    '<div class="field"><label>ملاحظات</label><input name="note" type="text" value="' + esc(existing ? (existing.note || '') : '') + '"></div>' +
     '<div class="sheet-actions"><button type="button" class="btn ghost" data-act="sheet-close">إلغاء</button>' +
-    '<button type="submit" class="btn">حفظ</button></div></form>');
+    '<button type="submit" class="btn">حفظ</button></div></form>' +
+    (existing ? '<div class="spacer"></div><button class="btn danger block" data-act="account-delete" data-id="' + existing.id + '">' + svg('trash') + ' حذف الحساب</button>' : ''));
 }
 FORMS['account-save'] = async function (form) {
+  const id = form.dataset.id;
+  const existing = id ? byId('accounts', id) : null;
   const password = form.password.value;
-  const box = password ? await aesEncrypt(S.dataKey, password) : null;
-  const row = {
-    id: uid(), productId: form.productId.value, email: form.email.value.trim(),
+  const box = password ? await aesEncrypt(S.dataKey, password) : (existing ? existing.pass : null);
+  const row = Object.assign({}, existing || { id: uid(), createdAt: new Date().toISOString() }, {
+    productId: form.productId.value, email: form.email.value.trim(),
     pass: box, seatsTotal: Math.max(1, clampInt(form.seatsTotal.value, 1, 200)),
-    note: form.note.value.trim(), createdAt: new Date().toISOString(),
-  };
+    note: form.note.value.trim(),
+  });
   await dbPut('accounts', row); await loadAll(); closeSheet(); render(); toast('تم حفظ الحساب');
 };
 ACTIONS['account-open'] = (d) => {
@@ -477,8 +560,13 @@ ACTIONS['seat-release'] = (d) => {
 };
 ACTIONS['account-delete'] = (d) => {
   const a = byId('accounts', d.id); if (!a) return;
-  if (seatsOf(a.id).length) { toast('فيه أماكن مبيعة، حررها الأول'); return; }
-  askConfirm('حذف الحساب؟', a.email, 'حذف', async () => {
+  const sold = seatsOf(a.id).length;
+  if (sold) {
+    askConfirm('مش هينفع يتحذف', 'فيه ' + sold + ' مكان مبيع على الحساب ده. حرر الأماكن الأول.', 'تمام', () => {});
+    return;
+  }
+  askConfirm('حذف الحساب؟', a.email + ' — الأماكن الفاضية هتتشال معاه.', 'حذف', async () => {
+    for (const seat of S.data.seats.filter((x) => x.accountId === a.id)) await dbDel('seats', seat.id);
     await dbDel('accounts', a.id); await loadAll(); closeSheet(); render(); toast('تم الحذف');
   }, true);
 };
