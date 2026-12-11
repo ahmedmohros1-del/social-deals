@@ -108,7 +108,9 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('change', (e) => {
-  if (e.target && e.target.id === 'f_product') orderRefresh();
+  if (!e.target) return;
+  if (e.target.id === 'f_product') orderRefresh();
+  if (e.target.id === 'f_customer') updatePickerViews();
 });
 window.addEventListener('hashchange', () => {
   if (S.locked) return;
