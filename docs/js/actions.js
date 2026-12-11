@@ -28,7 +28,7 @@ FORMS['order-save'] = async function (form) {
   const productId = form.productId.value;
   const p = byId('products', productId);
   if (!customerId) { toast('اختار عميل الأول'); return; }
-  if (!p) { toast('اختار منتج'); return; }
+  if (!p) { toast('اختار خدمة'); return; }
   let qty = Math.max(1, clampInt(form.qty.value, 1, 9999));
   const disc = Math.max(0, num(form.discount.value));
   const hasSeats = productHasSeats(productId);
@@ -36,12 +36,12 @@ FORMS['order-save'] = async function (form) {
   if (hasSeats) {
     if (!S.ui.orderSeat) { toast('اختار مكان فاضي في حساب'); return; }
     const acc = byId('accounts', S.ui.orderSeat.accountId);
-    if (!acc || acc.productId !== productId) { toast('المكان مش تابع للمنتج'); return; }
+    if (!acc || acc.productId !== productId) { toast('المكان مش تابع للخدمة'); return; }
     if (seatsOf(acc.id).some((s) => s.index === S.ui.orderSeat.index)) { toast('المكان ده اتباع خلاص'); return; }
     qty = 1;
     seatData = { accountId: acc.id, index: S.ui.orderSeat.index };
   } else if (num(p.qty) < qty) {
-    toast('الكمية المتاحة ' + num(p.qty) + ' بس'); return;
+    toast('عدد الحسابات المتاحة ' + num(p.qty) + ' بس'); return;
   }
   const unit = num(p.salePrice);
   const subtotal = unit * qty;
@@ -247,7 +247,7 @@ ACTIONS['sub-delete'] = (d) => {
 FORMS['product-save'] = async function (form) {
   const id = form.dataset.id;
   const name = form.name.value.trim();
-  if (!name) { toast('اكتب اسم المنتج'); return; }
+  if (!name) { toast('اكتب اسم الخدمة'); return; }
   const base = id ? byId('products', id) : { id: uid(), createdAt: new Date().toISOString() };
   const row = Object.assign({}, base, {
     name,
@@ -262,11 +262,11 @@ FORMS['product-save'] = async function (form) {
   });
   await dbPut('products', row);
   S.ui.productLogo = null;
-  await loadAll(); go('#/products'); toast('تم حفظ المنتج');
+  await loadAll(); go('#/products'); toast('تم حفظ الخدمة');
 };
 ACTIONS['product-delete'] = (d) => {
   const p = byId('products', d.id); if (!p) return;
-  askConfirm('حذف ' + p.name + '؟', 'المنتج هيتشال من القائمة. الطلبات القديمة هتفضل بسعرها.', 'حذف', async () => {
+  askConfirm('حذف ' + p.name + '؟', 'الخدمة هتتشال من القائمة. الطلبات القديمة هتفضل بسعرها.', 'حذف', async () => {
     await dbDel('products', p.id); await loadAll(); go('#/products'); toast('تم الحذف');
   }, true);
 };
@@ -319,7 +319,7 @@ FORMS['platform-save'] = async function (form) {
 };
 ACTIONS['platform-delete'] = (d) => {
   const p = byId('platforms', d.id); if (!p) return;
-  askConfirm('حذف منصة ' + p.name + '؟', 'المنتجات المرتبطة بيها هتفضل بس من غير منصة.', 'حذف', async () => {
+  askConfirm('حذف منصة ' + p.name + '؟', 'الخدمات المرتبطة بيها هتفضل بس من غير منصة.', 'حذف', async () => {
     await dbDel('platforms', p.id); await loadAll(); closeSheet(); render(); toast('تم الحذف');
   }, true);
 };
@@ -344,7 +344,7 @@ FORMS['category-save'] = async function (form) {
 };
 ACTIONS['category-delete'] = (d) => {
   const c = byId('categories', d.id); if (!c) return;
-  askConfirm('حذف تصنيف ' + c.name + '؟', 'المنتجات هتفضل موجودة من غير تصنيف.', 'حذف', async () => {
+  askConfirm('حذف تصنيف ' + c.name + '؟', 'الخدمات هتفضل موجودة من غير تصنيف.', 'حذف', async () => {
     await dbDel('categories', c.id); await loadAll(); render(); toast('تم الحذف');
   }, true);
 };
@@ -385,8 +385,8 @@ function purchaseSheet(supplierId, existing) {
   const prods = S.data.products.map((p) => '<option value="' + p.id + '"' + (p.id === b.productId ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
   return openSheet('<h2>' + (existing ? 'تعديل شراء' : 'تسجيل شراء') + '</h2>' +
     '<form data-form="purchase-save" data-id="' + (existing ? existing.id : '') + '" data-sup="' + supplierId + '">' +
-    '<div class="field"><label>المنتج</label><select name="productId">' + (prods || '<option value="">— مفيش منتجات —</option>') + '</select></div>' +
-    '<div class="grid2"><div class="field"><label>الكمية</label><input name="qty" type="number" inputmode="numeric" min="1" step="1" value="' + (b.qty || 1) + '"></div>' +
+    '<div class="field"><label>الخدمة</label><select name="productId">' + (prods || '<option value="">— مفيش خدمات —</option>') + '</select></div>' +
+    '<div class="grid2"><div class="field"><label>عدد الاشتراكات</label><input name="qty" type="number" inputmode="numeric" min="1" step="1" value="' + (b.qty || 1) + '"></div>' +
     '<div class="field"><label>سعر الوحدة (شراء)</label><input name="unitCost" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(b.unitCost) + '"></div></div>' +
     '<div class="field"><label>التاريخ</label><input name="date" type="date" value="' + esc(b.date) + '"></div>' +
     '<div class="field"><label>ملاحظة</label><input name="note" type="text" value="' + esc(b.note || '') + '"></div>' +
@@ -396,7 +396,7 @@ function purchaseSheet(supplierId, existing) {
 FORMS['purchase-save'] = async function (form) {
   const id = form.dataset.id;
   const productId = form.productId.value;
-  if (!productId) { toast('اختار منتج'); return; }
+  if (!productId) { toast('اختار خدمة'); return; }
   const qty = Math.max(1, clampInt(form.qty.value, 1, 100000));
   const unitCost = num(form.unitCost.value);
   const row = Object.assign({}, id ? byId('purchases', id) : { id: uid(), createdAt: new Date().toISOString() }, {
@@ -413,10 +413,10 @@ FORMS['purchase-save'] = async function (form) {
 ACTIONS['account-new'] = () => accountSheet(null);
 function accountSheet(existing) {
   const prods = S.data.products.map((p) => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
-  if (!prods) { toast('ضيف منتج الأول'); return; }
+  if (!prods) { toast('ضيف خدمة الأول'); return; }
   return openSheet('<h2>حساب مشترك جديد</h2><p class="sheet-sub">حساب واحد فيه كذا مكان (Seat) تبيعه لأكتر من عميل</p>' +
     '<form data-form="account-save">' +
-    '<div class="field"><label>المنتج</label><select name="productId">' + prods + '</select></div>' +
+    '<div class="field"><label>الخدمة</label><select name="productId">' + prods + '</select></div>' +
     '<div class="field"><label>الإيميل / اسم المستخدم</label><input name="email" type="text" required></div>' +
     '<div class="field"><label>كلمة المرور</label><input name="password" type="text" placeholder="بتتخزن مشفرة AES-GCM"><div class="hint">بتتخزن مشفرة بمفتاح من كلمة مرور التطبيق. متظهرش غير لما تدوس «إظهار».</div></div>' +
     '<div class="field"><label>عدد الأماكن (Seats)</label><input name="seatsTotal" type="number" inputmode="numeric" min="1" step="1" value="1"></div>' +
