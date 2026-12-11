@@ -34,8 +34,8 @@ VIEWS.home = function () {
       const c = byId('customers', s.customerId);
       return '<div class="item" style="margin-top:6px" data-act="go" data-route="#/sub/' + s.id + '">' +
         '<div class="avatar">' + esc((c ? c.name : '؟').slice(0, 1)) + '</div>' +
-        '<div class="grow"><div class="b small ellipsis">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
-        '<div class="tiny muted ellipsis">' + esc(productName(s.productId)) + '</div></div>' +
+        '<div class="grow"><div class="b small wrapname">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
+        '<div class="tiny muted clamp2">' + esc(productName(s.productId)) + '</div></div>' +
         subChip(s) + '</div>';
     }).join('');
     body += '</div>';
@@ -51,9 +51,9 @@ VIEWS.home = function () {
 function orderRow(o) {
   return '<div class="item" data-act="go" data-route="#/order/' + o.id + '">' +
     '<div class="thumb" style="font-size:14px">' + esc(String(o.number || '').slice(-3)) + '</div>' +
-    '<div class="grow"><div class="b ellipsis">' + esc(customerName(o.customerId)) + '</div>' +
-    '<div class="tiny muted ellipsis">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · ' + esc(o.paymentMethod || '') + '</div></div>' +
-    '<div style="text-align:end"><div class="b small">' + money(o.total) + '</div>' + statusChip(o.status) + '</div></div>';
+    '<div class="grow"><div class="b wrapname">' + esc(customerName(o.customerId)) + '</div>' +
+    '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · ' + esc(o.paymentMethod || '') + '</div></div>' +
+    '<div style="text-align:end;flex:0 0 auto"><div class="b small" style="white-space:nowrap">' + money(o.total) + '</div>' + statusChip(o.status) + '</div></div>';
 }
 
 /* ---------------- orders list ---------------- */
@@ -75,9 +75,9 @@ VIEWS['order/new'] = function () {
   if (!prods.length) {
     return {
       title: 'طلب جديد', back: '#/orders', tab: 'orders', body:
-        '<div class="card"><div class="b" style="margin-bottom:6px">محتاج منتج الأول</div>' +
-        '<div class="small muted" style="margin-bottom:12px">ضيف منصة ومنتج بسعر البيع ومدة الاشتراك، وبعدها تقدر تعمل طلبات.</div>' +
-        '<button class="btn block" data-act="go" data-route="#/product/new">إضافة منتج</button></div>',
+        '<div class="card"><div class="b" style="margin-bottom:6px">محتاج خدمة الأول</div>' +
+        '<div class="small muted" style="margin-bottom:12px">ضيف خدمة بسعر البيع ومدة الاشتراك (Spotify، YouTube Premium، Gemini...)، وبعدها تقدر تعمل طلبات.</div>' +
+        '<button class="btn block" data-act="go" data-route="#/product/new">إضافة خدمة</button></div>',
     };
   }
   const custOpts = custs.map((c) => '<option value="' + c.id + '">' + esc(c.name) + (c.phone ? ' — ' + ltr(c.phone) : '') + '</option>').join('');
@@ -86,15 +86,19 @@ VIEWS['order/new'] = function () {
     '<form data-form="order-save" id="orderForm">' +
     '<div class="card">' +
     '<div class="field"><label>العميل</label>' +
-    '<div class="row"><select name="customerId" id="f_customer" class="grow">' +
-    (custs.length ? custOpts : '<option value="">— مفيش عملاء —</option>') + '</select>' +
+    '<div class="row"><div class="picker grow">' +
+    '<div class="picker-view" id="pv_customer"><div class="pv1"></div><div class="pv2"></div></div>' +
+    '<select name="customerId" id="f_customer">' +
+    (custs.length ? custOpts : '<option value="">— مفيش عملاء —</option>') + '</select></div>' +
     '<button type="button" class="btn icon" data-act="customer-quick" aria-label="عميل جديد">' + svg('plus') + '</button></div>' +
     (custs.length ? '' : '<div class="hint">محتاج تضيف عميل الأول (زر +)</div>') + '</div>' +
-    '<div class="field"><label>المنتج</label><select name="productId" id="f_product">' + prodOpts + '</select>' +
+    '<div class="field"><label>الخدمة</label><div class="picker">' +
+    '<div class="picker-view" id="pv_product"><div class="pv1"></div><div class="pv2"></div></div>' +
+    '<select name="productId" id="f_product">' + prodOpts + '</select></div>' +
     '<div class="hint" id="f_stock"></div></div>' +
     '<div class="field" id="seatBox"></div>' +
     '<div class="grid2">' +
-    '<div class="field"><label>الكمية</label><input name="qty" id="f_qty" type="number" inputmode="numeric" min="1" step="1" value="1"></div>' +
+    '<div class="field"><label>عدد الاشتراكات</label><input name="qty" id="f_qty" type="number" inputmode="numeric" min="1" step="1" value="1"></div>' +
     '<div class="field"><label>الخصم (ج.م)</label><input name="discount" id="f_discount" type="number" inputmode="decimal" min="0" step="0.5" value="0"></div>' +
     '</div>' +
     '<div class="field"><label>طريقة الدفع</label><select name="paymentMethod">' +
@@ -116,9 +120,27 @@ VIEWS['order/new'] = function () {
   };
 };
 
+function pickerView(id, l1, l2) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.querySelector('.pv1').textContent = l1 || '';
+  const b = el.querySelector('.pv2');
+  b.textContent = l2 || '';
+  b.style.display = l2 ? '' : 'none';
+}
+function updatePickerViews() {
+  const form = document.getElementById('orderForm');
+  if (!form) return;
+  const c = byId('customers', form.customerId.value);
+  pickerView('pv_customer', c ? c.name : '—', c && c.phone ? ltr(c.phone) : '');
+  const p = byId('products', form.productId.value);
+  pickerView('pv_product', p ? p.name : '—', p ? money(p.salePrice) + ' · ' + num(p.durationDays) + ' يوم' : '');
+}
+
 function orderRefresh() {
   const form = $('#orderForm');
   if (!form) return;
+  updatePickerViews();
   const pid = form.productId.value;
   const p = byId('products', pid);
   const stock = $('#f_stock');
@@ -129,12 +151,12 @@ function orderRefresh() {
   const free = freeSeatsOfProduct(pid);
   stock.textContent = hasSeats
     ? (free ? 'أماكن فاضية: ' + free : 'كل الأماكن مبيعة')
-    : (num(p.qty) > 0 ? '' : 'الكمية خلصت');
+    : (num(p.qty) > 0 ? '' : 'مفيش حسابات متاحة');
   if (hasSeats) {
     qty.value = 1; qty.disabled = true;
     if (!S.ui.orderSeat || !S.ui.orderSeat.accountId || byId('accounts', S.ui.orderSeat.accountId)?.productId !== pid) S.ui.orderSeat = null;
     let html = '<label class="b small" style="display:block;margin-bottom:5px">اختار مكان في حساب</label>';
-    if (!free) html += '<div class="warn red">كل الأماكن في حسابات المنتج ده مبيعة. مينفعش تبيع نفس المكان مرتين.</div>';
+    if (!free) html += '<div class="warn red">كل الأماكن في حسابات الخدمة دي مبيعة. مينفعش تبيع نفس المكان مرتين.</div>';
     else {
       html += accountsOfProduct(pid).map((a) => {
         const seats = freeSeatsOfAccount(a.id);
@@ -226,7 +248,7 @@ VIEWS.customers = function () {
       const n = S.data.orders.filter((o) => o.customerId === c.id).length;
       return '<div class="item" data-act="go" data-route="#/customer/' + c.id + '">' +
         '<div class="avatar">' + esc(c.name.slice(0, 1)) + '</div>' +
-        '<div class="grow"><div class="b ellipsis">' + esc(c.name) + '</div>' +
+        '<div class="grow"><div class="b wrapname">' + esc(c.name) + '</div>' +
         '<div class="tiny muted">' + (c.phone ? ltr(c.phone) : 'بدون رقم') + ' · ' + n + ' طلب</div></div>' +
         '<div class="b small">' + money(paid) + '</div></div>';
     }).join('') + '</div>' : emptyBox(q ? 'مفيش نتائج للبحث' : 'مفيش عملاء لسه', 'users'));
@@ -255,7 +277,7 @@ VIEWS.customer = function (id) {
   body += '<div class="row between" style="margin:14px 2px 8px"><div class="b">الاشتراكات</div></div>';
   body += subs.length ? '<div class="list">' + subs.map((s) => '<div class="item" data-act="go" data-route="#/sub/' + s.id + '">' +
     '<div class="thumb" style="font-size:13px">' + esc(String(daysLeft(s.endAt)) ) + '</div>' +
-    '<div class="grow"><div class="b ellipsis">' + esc(productName(s.productId)) + '</div>' +
+    '<div class="grow"><div class="b clamp2">' + esc(productName(s.productId)) + '</div>' +
     '<div class="tiny muted">حتى ' + fmtDate(s.endAt) + '</div></div>' + subChip(s) + '</div>').join('') + '</div>'
     : '<div class="card small muted">مفيش اشتراكات</div>';
 
