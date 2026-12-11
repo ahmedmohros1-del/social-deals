@@ -16,6 +16,15 @@ function todayISO(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
+/* an ISO timestamp (UTC) turned into the local calendar date, so a late-night
+   order in Cairo never lands on the previous day */
+function isoLocalDate(v) {
+  if (!v) return '';
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? s.slice(0, 10) : todayISO(d);
+}
 function parseISO(s) { const [y, m, d] = String(s || '').split('-').map(Number); return new Date(y || 1970, (m || 1) - 1, d || 1); }
 function addDays(iso, days) { const d = parseISO(iso); d.setDate(d.getDate() + days); return todayISO(d); }
 function fmtDate(iso) {
