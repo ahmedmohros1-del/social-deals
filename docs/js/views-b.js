@@ -64,20 +64,18 @@ VIEWS.sub = function (id) {
 VIEWS.more = function () {
   const items = [
     ['#/products', 'المنتجات', S.data.products.length + ' منتج', 'box'],
-    ['#/platforms', 'المنصات والتصنيفات', S.data.platforms.length + ' منصة · ' + S.data.categories.length + ' تصنيف', 'tag'],
+    ['#/platforms', 'المنصات والتصنيفات', S.data.platforms.length + ' · ' + S.data.categories.length + ' تصنيف', 'tag'],
     ['#/suppliers', 'الموردون والمشتريات', S.data.suppliers.length + ' مورد', 'truck'],
     ['#/accounts', 'الحسابات المشتركة', S.data.accounts.length + ' حساب', 'key'],
-    ['#/backup', 'النسخ الاحتياطي', needsBackup() ? 'محتاج نسخة' : 'آخر نسخة: ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)), 'db'],
+    ['#/backup', 'النسخ الاحتياطي', needsBackup() ? 'محتاج نسخة' : 'آخر نسخة ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)), 'db'],
     ['#/security', 'الأمان وكلمة المرور', 'تغيير كلمة المرور', 'lock'],
   ];
   const body = '<div class="list">' + items.map(([route, title, sub, icon]) =>
     '<div class="item" data-act="go" data-route="' + route + '">' +
-    '<div class="thumb">' + svg(icon) + '</div><div class="grow"><div class="b">' + title + '</div>' +
-    '<div class="tiny muted">' + esc(sub) + '</div></div>' + svg('back', 'muted') + '</div>').join('') + '</div>' +
-    '<div class="spacer"></div><div class="card tight"><div class="row between">' +
-    '<div class="grow"><div class="b small">قفل التطبيق</div><div class="tiny muted">يطلب كلمة المرور تاني</div></div>' +
-    '<button class="btn sm ghost" data-act="lock">' + svg('lock') + ' قفل</button></div></div>' +
-    '<div class="tiny muted" style="text-align:center;margin-top:18px">Social Deals · المرحلة الأولى<br>البيانات على جهازك فقط، بدون إنترنت وبدون سيرفر</div>';
+    '<div class="thumb">' + svg(icon) + '</div><div class="grow"><div class="b small">' + title + '</div>' +
+    '<div class="tiny muted">' + esc(sub) + '</div></div>' + svg('back', 'muted') + '</div>').join('') +
+    '<div class="item" data-act="lock"><div class="thumb">' + svg('lock') + '</div>' +
+    '<div class="grow"><div class="b small">قفل التطبيق</div></div></div></div>';
   return { title: 'المزيد', body, tab: 'more' };
 };
 
