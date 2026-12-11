@@ -10,6 +10,65 @@ ACTIONS['sheet-close'] = () => closeSheet();
 ACTIONS['lock'] = () => lockApp();
 ACTIONS['order-filter'] = (d) => { S.ui.filter = d.k; render(); };
 ACTIONS['sub-filter'] = (d) => { S.ui.subFilter = d.k; render(); };
+ACTIONS['follow-filter'] = (d) => { S.ui.followFilter = d.k; render(); };
+ACTIONS['sub-snooze'] = (d) => {
+  const sub = byId('subscriptions', d.id); if (!sub) return;
+  const next = new Date(); next.setDate(next.getDate() + 3);
+  dbPut('subscriptions', Object.assign({}, sub, { snoozedUntil: next.toISOString().slice(0, 10) }))
+    .then(() => loadAll()).then(() => { render(); toast('هيتأجل 3 أيام'); });
+};
+ACTIONS['order-pay'] = (d) => {
+  const o = byId('orders', d.id); if (!o) return;
+  const left = owesOf(o);
+  openSheet('<h2>تسجيل دفع</h2><p class="sheet-sub">' + esc(customerName(o.customerId)) + ' · متبقي ' + money(left) + '</p>' +
+    '<form data-form="order-pay" data-id="' + o.id + '">' +
+    '<div class="field"><label>المبلغ المدفوع</label><input name="amount" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(left) + '"></div>' +
+    '<div class="sheet-actions"><button type="button" class="btn ghost" data-act="sheet-close">إلغاء</button>' +
+    '<button type="submit" class="btn">حفظ</button></div></form>');
+};
+FORMS['order-pay'] = async function (form) {
+  const o = byId('orders', form.dataset.id); if (!o) return;
+  const amount = Math.min(num(form.amount.value), owesOf(o));
+  if (amount <= 0) { toast('اكتب مبلغ صحيح'); return; }
+  const paid = orderPaidOf(o) + amount;
+  const payments = (o.payments || []).concat([{ at: new Date().toISOString(), amount }]);
+  const status = paid >= num(o.total) ? 'مكتمل' : o.status;
+  await dbPut('orders', Object.assign({}, o, { paid, payments, status }));
+  await loadAll(); closeSheet(); render(); toast('تم تسجيل ' + money(amount));
+};
+ACTIONS['wa-order'] = (d) => {
+  const o = byId('orders', d.id); if (!o) return;
+  const c = byId('customers', o.customerId);
+  if (!c || !c.phone) { toast('مفيش رقم للعميل'); return; }
+  const msg = 'أهلاً ' + c.name + '، فاضل ' + money(owesOf(o)) + ' على طلب ' + o.number + '.';
+  askText('رسالة واتساب', c.name + ' · ' + o.number, 'عدّل الرسالة قبل الإرسال', msg, 'فتح واتساب', (v) => openWhatsApp(c.phone, v), { multiline: true });
+};
+ACTIONS['expense-new'] = () => expenseSheet(null);
+ACTIONS['expense-edit'] = (d) => expenseSheet(byId('expenses', d.id));
+function expenseSheet(existing) {
+  const e = existing || { date: todayISO(), amount: '', note: '' };
+  openSheet('<h2>' + (existing ? 'تعديل مصروف' : 'مصروف جديد') + '</h2>' +
+    '<form data-form="expense-save" data-id="' + (existing ? existing.id : '') + '">' +
+    '<div class="field"><label>المبلغ</label><input name="amount" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(e.amount) + '" required></div>' +
+    '<div class="field"><label>البيان</label><input name="note" type="text" value="' + esc(e.note || '') + '" placeholder="مثال: تجديد حسابات"></div>' +
+    '<div class="field"><label>التاريخ</label><input name="date" type="date" value="' + esc(e.date) + '"></div>' +
+    '<div class="sheet-actions"><button type="button" class="btn ghost" data-act="sheet-close">إلغاء</button>' +
+    '<button type="submit" class="btn">حفظ</button></div></form>' +
+    (existing ? '<div class="spacer"></div><button class="btn danger block" data-act="expense-delete" data-id="' + existing.id + '">حذف المصروف</button>' : ''));
+}
+FORMS['expense-save'] = async function (form) {
+  const id = form.dataset.id;
+  const row = Object.assign({}, id ? byId('expenses', id) : { id: uid(), createdAt: new Date().toISOString() }, {
+    amount: num(form.amount.value), note: form.note.value.trim(), date: form.date.value || todayISO(),
+  });
+  await dbPut('expenses', row); await loadAll(); closeSheet(); render(); toast('تم الحفظ');
+};
+ACTIONS['expense-delete'] = (d) => {
+  const e = byId('expenses', d.id); if (!e) return;
+  askConfirm('حذف المصروف؟', money(e.amount), 'حذف', async () => {
+    await dbDel('expenses', e.id); await loadAll(); closeSheet(); render(); toast('تم الحذف');
+  }, true);
+};
 ACTIONS['pick-seat'] = (d) => {
   S.ui.orderSeat = { accountId: d.acc, index: Number(d.i) };
   orderRefresh();
@@ -50,10 +109,12 @@ FORMS['order-save'] = async function (form) {
   const now = new Date().toISOString();
   const order = {
     id: uid(), number, customerId,
-    items: [{ productId, name: p.name, qty, unitPrice: unit, lineTotal: subtotal }],
+    items: [{ productId, name: p.name, qty, unitPrice: unit, unitCost: num(p.purchasePrice), lineTotal: subtotal }],
     subtotal, discount: disc, total,
     paymentMethod: form.paymentMethod.value,
     status: form.status.value,
+    paid: form.status.value === 'مكتمل' ? total : 0,
+    payments: form.status.value === 'مكتمل' ? [{ at: now, amount: total }] : [],
     notes: (form.notes.value || '').trim(),
     createdAt: now,
   };
@@ -265,10 +326,21 @@ FORMS['sub-renew'] = async function (form) {
   const startAt = s.endAt;
   const endAt = addDays(base, days);
   const price = num(form.price.value);
-  const renewal = { id: uid(), subscriptionId: s.id, customerId: s.customerId, productId: s.productId, startAt, endAt, price, note: form.note.value.trim(), createdAt: new Date().toISOString() };
-  await dbTx(['subscriptions', 'renewals'], 'readwrite', (t) => {
+  const now = new Date().toISOString();
+  const number = await nextOrderNumber();
+  const order = {
+    id: uid(), number, customerId: s.customerId,
+    items: [{ productId: s.productId, name: productName(s.productId), qty: 1, unitPrice: price, unitCost: num(p ? p.purchasePrice : 0), lineTotal: price }],
+    subtotal: price, discount: 0, total: price,
+    paid: price, payments: [{ at: now, amount: price }],
+    paymentMethod: 'كاش', status: 'مكتمل', notes: 'تجديد',
+    createdAt: now, renewalOf: s.id,
+  };
+  const renewal = { id: uid(), subscriptionId: s.id, customerId: s.customerId, productId: s.productId, startAt, endAt, price, orderId: order.id, note: form.note.value.trim(), createdAt: now };
+  await dbTx(['subscriptions', 'renewals', 'orders'], 'readwrite', (t) => {
     t.objectStore('subscriptions').put(Object.assign({}, s, { endAt, cancelled: false }));
     t.objectStore('renewals').put(renewal);
+    t.objectStore('orders').put(order);
   });
   await loadAll(); closeSheet(); render(); toast('تم التجديد حتى ' + fmtDate(endAt));
 };
@@ -500,6 +572,8 @@ function accountSheet(existing) {
     '<div class="field"><label>الإيميل / اسم المستخدم</label><input name="email" type="text" value="' + esc(existing ? existing.email : '') + '" required></div>' +
     '<div class="field"><label>كلمة المرور</label><input name="password" type="text" placeholder="' + (existing ? 'سيبها فاضية لو مش هتتغير' : 'بتتخزن مشفرة AES-GCM') + '"><div class="hint">بتتخزن مشفرة بمفتاح من كلمة مرور التطبيق. متظهرش غير لما تدوس «إظهار».</div></div>' +
     '<div class="field"><label>عدد الأماكن (Seats)</label><input name="seatsTotal" type="number" inputmode="numeric" min="1" step="1" value="' + (existing ? existing.seatsTotal : 1) + '"></div>' +
+    '<div class="grid2"><div class="field"><label>تاريخ انتهاء الحساب</label><input name="expiryAt" type="date" value="' + esc(existing ? (existing.expiryAt || '') : '') + '"></div>' +
+    '<div class="field"><label>تكلفة التجديد</label><input name="renewalCost" type="number" inputmode="decimal" min="0" step="0.5" value="' + num(existing ? existing.renewalCost : 0) + '"></div></div>' +
     '<div class="field"><label>ملاحظات</label><input name="note" type="text" value="' + esc(existing ? (existing.note || '') : '') + '"></div>' +
     '<div class="sheet-actions"><button type="button" class="btn ghost" data-act="sheet-close">إلغاء</button>' +
     '<button type="submit" class="btn">حفظ</button></div></form>' +
@@ -514,6 +588,8 @@ FORMS['account-save'] = async function (form) {
     productId: form.productId.value, email: form.email.value.trim(),
     pass: box, seatsTotal: Math.max(1, clampInt(form.seatsTotal.value, 1, 200)),
     note: form.note.value.trim(),
+    expiryAt: (form.expiryAt.value || ''),
+    renewalCost: num(form.renewalCost.value),
   });
   await dbPut('accounts', row); await loadAll(); closeSheet(); render(); toast('تم حفظ الحساب');
 };
