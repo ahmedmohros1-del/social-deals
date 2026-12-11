@@ -50,7 +50,7 @@ VIEWS.home = function () {
 
 function orderRow(o) {
   return '<div class="item" data-act="go" data-route="#/order/' + o.id + '">' +
-    '<div class="thumb" style="font-size:13px">' + esc(String(o.number || '').slice(-3)) + '</div>' +
+    '<div class="thumb" style="font-size:14px">' + esc(String(o.number || '').slice(-3)) + '</div>' +
     '<div class="grow"><div class="b ellipsis">' + esc(customerName(o.customerId)) + '</div>' +
     '<div class="tiny muted ellipsis">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · ' + esc(o.paymentMethod || '') + '</div></div>' +
     '<div style="text-align:end"><div class="b small">' + money(o.total) + '</div>' + statusChip(o.status) + '</div></div>';
@@ -106,7 +106,7 @@ VIEWS['order/new'] = function () {
     '<div class="card">' +
     '<div class="row between small"><span class="muted">الإجمالي قبل الخصم</span><span id="f_sub">0 ج.م</span></div>' +
     '<div class="row between small" style="margin-top:4px"><span class="muted">الخصم</span><span id="f_disc">0 ج.م</span></div>' +
-    '<div class="row between" style="margin-top:8px"><span class="b">الإجمالي</span><span class="b" id="f_total" style="font-size:19px">0 ج.م</span></div>' +
+    '<div class="row between" style="margin-top:8px"><span class="b">الإجمالي</span><span class="b" id="f_total" style="font-size:20px">0 ج.م</span></div>' +
     '<button class="btn block" style="margin-top:12px" type="submit">حفظ الطلب</button>' +
     '</div></form>';
 
@@ -175,7 +175,7 @@ VIEWS.order = function (id) {
   const seat = o.seatId ? byId('seats', o.seatId) : null;
   const acc = seat ? byId('accounts', seat.accountId) : null;
   let body = '<div class="card">' +
-    '<div class="row between"><div><div class="b" style="font-size:17px">' + esc(o.number) + '</div>' +
+    '<div class="row between"><div><div class="b" style="font-size:18px">' + esc(o.number) + '</div>' +
     '<div class="tiny muted">' + fmtDate(String(o.createdAt).slice(0, 10)) + '</div></div>' + statusChip(o.status) + '</div>' +
     '<div class="spacer"></div>' +
     '<div class="row"><div class="avatar">' + esc((c ? c.name : '؟').slice(0, 1)) + '</div><div class="grow">' +
@@ -238,8 +238,8 @@ VIEWS.customer = function (id) {
   if (!c) return { title: 'العميل', back: '#/customers', body: emptyBox('العميل مش موجود') };
   const orders = S.data.orders.filter((o) => o.customerId === c.id).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   const subs = S.data.subscriptions.filter((s) => s.customerId === c.id).sort((a, b) => b.endAt.localeCompare(a.endAt));
-  let body = '<div class="card"><div class="row"><div class="avatar" style="width:48px;height:48px;font-size:19px">' + esc(c.name.slice(0, 1)) + '</div>' +
-    '<div class="grow"><div class="b" style="font-size:17px">' + esc(c.name) + '</div>' +
+  let body = '<div class="card"><div class="row"><div class="avatar" style="width:48px;height:48px;font-size:20px">' + esc(c.name.slice(0, 1)) + '</div>' +
+    '<div class="grow"><div class="b" style="font-size:18px">' + esc(c.name) + '</div>' +
     '<div class="small muted">' + (c.phone ? ltr(c.phone) : 'بدون رقم') + '</div></div>' +
     (c.phone ? '<button class="btn icon" data-act="wa-customer" data-id="' + c.id + '">' + svg('whatsapp') + '</button>' : '') + '</div>' +
     '<div class="grid3" style="margin-top:12px">' +
@@ -254,7 +254,7 @@ VIEWS.customer = function (id) {
 
   body += '<div class="row between" style="margin:14px 2px 8px"><div class="b">الاشتراكات</div></div>';
   body += subs.length ? '<div class="list">' + subs.map((s) => '<div class="item" data-act="go" data-route="#/sub/' + s.id + '">' +
-    '<div class="thumb" style="font-size:12px">' + esc(String(daysLeft(s.endAt)) ) + '</div>' +
+    '<div class="thumb" style="font-size:13px">' + esc(String(daysLeft(s.endAt)) ) + '</div>' +
     '<div class="grow"><div class="b ellipsis">' + esc(productName(s.productId)) + '</div>' +
     '<div class="tiny muted">حتى ' + fmtDate(s.endAt) + '</div></div>' + subChip(s) + '</div>').join('') + '</div>'
     : '<div class="card small muted">مفيش اشتراكات</div>';
