@@ -67,10 +67,14 @@ VIEWS.sub = function (id) {
 /* ---------------- more ---------------- */
 VIEWS.more = function () {
   const items = [
+    ['#/customers', 'العملاء', S.data.customers.length + ' عميل', 'users'],
+    ['#/orders', 'الطلبات', S.data.orders.length + ' طلب', 'orders'],
+    ['#/accounts', 'الحسابات الرئيسية', S.data.accounts.length + ' حساب', 'key'],
     ['#/products', 'الخدمات', S.data.products.length + ' خدمة', 'box'],
     ['#/platforms', 'المنصات والتصنيفات', S.data.platforms.length + ' · ' + S.data.categories.length + ' تصنيف', 'tag'],
     ['#/suppliers', 'الموردون والمشتريات', S.data.suppliers.length + ' مورد', 'truck'],
     ['#/accounts', 'الحسابات المشتركة', S.data.accounts.length + ' حساب', 'key'],
+    ['#/assistant', 'المساعد', 'اسأل عن بياناتك', 'chat'],
     ['#/backup', 'النسخ الاحتياطي', needsBackup() ? 'محتاج نسخة' : 'آخر نسخة ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)), 'db'],
     ['#/security', 'الأمان وكلمة المرور', '', 'lock'],
   ];
@@ -242,3 +246,215 @@ VIEWS.security = function () {
     '<button class="btn sm ghost" data-act="lock">' + svg('lock') + ' قفل</button></div></div>';
   return { title: 'الأمان', back: '#/more', body };
 };
+
+/* ============================================================
+   Redesign: متابعة · فلوس · خدمات  +  الرئيسية الجديدة
+   ============================================================ */
+function orderPaidOf(o) {
+  if (o.paid != null) return num(o.paid);
+  return o.status === 'مكتمل' ? num(o.total) : 0;
+}
+function owesOf(o) { return Math.max(0, num(o.total) - orderPaidOf(o)); }
+function openOrders() { return (S.data.orders || []).filter((o) => o.status !== 'ملغي'); }
+function dueBucket(o) {
+  const age = Math.round((new Date(todayISO()) - new Date(String(o.createdAt || '').slice(0, 10))) / 86400000);
+  return age > 7 ? 'overdue' : 'soon';
+}
+function masterFlag(a) {
+  const free = freeSeatsOfAccount(a.id);
+  const days = a.expiryAt ? daysLeft(a.expiryAt) : null;
+  const soon = days !== null && days <= 7;
+  return { free, days, soon, low: free <= 0, flag: soon || free <= 0 };
+}
+
+VIEWS.home = function () {
+  const exp3 = (S.data.subscriptions || []).filter((s) => !s.cancelled && daysLeft(s.endAt) >= 0 && daysLeft(s.endAt) <= 3);
+  const debtors = openOrders().filter((o) => owesOf(o) > 0);
+  const owed = debtors.reduce((n, o) => n + owesOf(o), 0);
+  const masters = (S.data.accounts || []).filter((a) => masterFlag(a).flag);
+  const masterDays = masters.filter((a) => masterFlag(a).soon).length;
+  const masterLow = masters.filter((a) => masterFlag(a).low).length;
+
+  let body = '';
+  if (needsBackup()) {
+    body += '<div class="card tight" style="background:var(--gold-soft);border-color:transparent">' +
+      '<div class="row between"><div class="grow b small" style="color:var(--gold)">اعمل نسخة احتياطية</div>' +
+      '<button class="btn sm" data-act="go" data-route="#/backup">نسخ</button></div></div>';
+  }
+
+  body += '<div class="list">' +
+    '<div class="item" data-act="go" data-route="#/follow">' +
+      '<div class="thumb">' + svg('subs') + '</div>' +
+      '<div class="grow"><div class="b wrapname">بينتهي خلال 3 أيام</div>' +
+      '<div class="tiny muted">' + (exp3.length ? exp3.length + ' عميل محتاج متابعة' : 'مفيش حد قريب يخلص') + '</div></div>' +
+      (exp3.length ? '<span class="chip gold">' + exp3.length + '</span>' : '') + svg('back', 'muted') + '</div>' +
+    '<div class="item" data-act="go" data-route="#/money">' +
+      '<div class="thumb">' + svg('money') + '</div>' +
+      '<div class="grow"><div class="b wrapname">عليه فلوس</div>' +
+      '<div class="tiny muted">' + (debtors.length ? debtors.length + ' عميل · ' + money(owed) : 'مفيش متأخرات') + '</div></div>' +
+      (debtors.length ? '<span class="chip red">' + money(owed) + '</span>' : '') + svg('back', 'muted') + '</div>' +
+    '<div class="item" data-act="go" data-route="#/accounts">' +
+      '<div class="thumb">' + svg('key') + '</div>' +
+      '<div class="grow"><div class="b wrapname">حسابات رئيسية محتاجة انتباه</div>' +
+      '<div class="tiny muted">' + (masters.length ? masterDays + ' قرب ينتهي · ' + masterLow + ' أماكنها خلصت' : 'كل الحسابات تمام') + '</div></div>' +
+      (masters.length ? '<span class="chip gold">' + masters.length + '</span>' : '') + svg('back', 'muted') + '</div>' +
+    '</div>';
+
+  body += '<div class="grid2" style="margin-top:10px">' +
+    '<button class="btn" data-act="go" data-route="#/order/new">' + svg('plus') + ' طلب جديد</button>' +
+    '<button class="btn ghost" data-act="go" data-route="#/follow">تجديد أو تسجيل دفع</button>' +
+    '</div>';
+
+  return { title: 'Social Deals', body, tab: 'home' };
+};
+
+/* ---------------- متابعة ---------------- */
+const FOLLOW_FILTERS = [['today', 'النهاردة'], ['tomorrow', 'بكره'], ['d3', 'خلال 3 أيام'], ['d7', 'خلال 7 أيام'], ['expired', 'انتهى ولسه مجددش']];
+
+VIEWS.follow = function () {
+  const f = S.ui.followFilter || 'd3';
+  const rows = (S.data.subscriptions || []).filter((s) => {
+    if (s.cancelled) return false;
+    const d = daysLeft(s.endAt);
+    if (f === 'today') return d === 0;
+    if (f === 'tomorrow') return d === 1;
+    if (f === 'd3') return d >= 0 && d <= 3;
+    if (f === 'd7') return d >= 0 && d <= 7;
+    return d < 0;
+  }).sort((a, b) => a.endAt.localeCompare(b.endAt));
+
+  const seg = '<div class="seg wrap">' + FOLLOW_FILTERS.map(([k, l]) =>
+    '<button data-act="follow-filter" data-k="' + k + '" class="' + (f === k ? 'active' : '') + '">' + l + '</button>').join('') + '</div>';
+
+  let body = seg + '<div class="list">' + (rows.length ? rows.map((s) => {
+    const c = byId('customers', s.customerId);
+    const o = byId('orders', s.orderId);
+    const owes = o ? owesOf(o) : 0;
+    const d = daysLeft(s.endAt);
+    return '<div class="card" style="margin-bottom:8px">' +
+      '<div class="row between"><div class="grow"><div class="b wrapname">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
+      '<div class="tiny muted clamp2">' + esc(productName(s.productId)) + ' · بينتهي ' + fmtDate(s.endAt) + ' · ' +
+      (d < 0 ? 'متأخر ' + Math.abs(d) + ' يوم' : d === 0 ? 'النهاردة' : 'فاضل ' + d + ' يوم') + '</div></div>' +
+      (owes > 0 ? '<span class="chip red">عليه ' + money(owes) + '</span>' : '<span class="chip ok">مدفوع</span>') + '</div>' +
+      '<div class="grid3" style="margin-top:8px">' +
+      '<button class="btn sm ghost" data-act="sub-wa" data-id="' + s.id + '">' + svg('whatsapp') + ' واتساب</button>' +
+      '<button class="btn sm" data-act="sub-renew" data-id="' + s.id + '">تجديد</button>' +
+      '<button class="btn sm ghost" data-act="sub-snooze" data-id="' + s.id + '">تأجيل</button>' +
+      '</div></div>';
+  }).join('') : emptyBox('مفيش حد في القسم ده', 'subs')) + '</div>';
+
+  const masters = (S.data.accounts || []).slice().sort((a, b) => String(a.expiryAt || '').localeCompare(String(b.expiryAt || '')));
+  body += '<div class="b small" style="margin:14px 2px 6px">الحسابات الرئيسية</div>';
+  body += masters.length ? '<div class="list">' + masters.map((a) => {
+    const m = masterFlag(a);
+    const sold = seatsOf(a.id).length;
+    return '<div class="item" data-act="account-edit" data-id="' + a.id + '">' +
+      '<div class="thumb">' + svg('key') + '</div>' +
+      '<div class="grow"><div class="b small wrapname" style="direction:ltr;text-align:right;overflow-wrap:anywhere">' + esc(a.email) + '</div>' +
+      '<div class="tiny muted clamp2">' + sold + ' مبيع · فاضي ' + m.free +
+      (a.expiryAt ? ' · ينتهي ' + fmtDate(a.expiryAt) : ' · بدون تاريخ') +
+      (a.renewalCost ? ' · تجديد ' + money(a.renewalCost) : '') + '</div></div>' +
+      (m.flag ? '<span class="chip gold">' + (m.soon ? 'قرب ينتهي' : 'أماكن خلصت') + '</span>' : '') + '</div>';
+  }).join('') + '</div>' : emptyBox('مفيش حسابات رئيسية', 'key');
+
+  return { title: 'متابعة', body, tab: 'follow' };
+};
+
+/* ---------------- فلوس ---------------- */
+VIEWS.money = function () {
+  const orders = openOrders().filter((o) => owesOf(o) > 0);
+  const overdue = orders.filter((o) => dueBucket(o) === 'overdue');
+  const soon = orders.filter((o) => dueBucket(o) === 'soon');
+  const sum = (arr) => arr.reduce((n, o) => n + owesOf(o), 0);
+
+  let body = '<div class="grid2">' +
+    '<div class="stat"><div class="k">متأخر</div><div class="v">' + money(sum(overdue)) + '</div></div>' +
+    '<div class="stat"><div class="k">مستحق قريب</div><div class="v">' + money(sum(soon)) + '</div></div>' +
+    '</div>';
+
+  body += '<div class="b small" style="margin:12px 2px 6px">مين عليه فلوس</div>';
+  body += orders.length ? '<div class="list">' + orders.map((o) => {
+    const paid = orderPaidOf(o);
+    return '<div class="card" style="margin-bottom:8px">' +
+      '<div class="row between"><div class="grow"><div class="b wrapname">' + esc(customerName(o.customerId)) + '</div>' +
+      '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · دفع ' + money(paid) + ' من ' + money(o.total) + '</div></div>' +
+      '<span class="chip ' + (dueBucket(o) === 'overdue' ? 'red' : 'gold') + '">عليه ' + money(owesOf(o)) + '</span></div>' +
+      '<div class="grid2" style="margin-top:8px">' +
+      '<button class="btn sm" data-act="order-pay" data-id="' + o.id + '">سجّل دفع</button>' +
+      '<button class="btn sm ghost" data-act="wa-order" data-id="' + o.id + '">' + svg('whatsapp') + ' واتساب</button>' +
+      '</div></div>';
+  }).join('') + '</div>' : emptyBox('مفيش حد عليه فلوس', 'money');
+
+  const month = todayISO().slice(0, 8) + '01';
+  const byMethod = {};
+  openOrders().forEach((o) => {
+    const d = String(o.createdAt || '').slice(0, 10);
+    if (d < month) return;
+    const p = orderPaidOf(o);
+    if (p <= 0) return;
+    const m = o.paymentMethod || 'كاش';
+    byMethod[m] = (byMethod[m] || 0) + p;
+  });
+  const methods = ['كاش', 'فودافون كاش', 'إنستاباي', 'تحويل بنكي'];
+  body += '<div class="b small" style="margin:14px 2px 6px">كاش الشهر ده</div>';
+  body += '<div class="card">' + methods.map((m) => '<div class="row between small" style="margin-bottom:4px"><span class="muted">' + m + '</span><span>' + money(byMethod[m] || 0) + '</span></div>').join('') +
+    '<div class="row between" style="margin-top:6px;border-top:1px solid var(--line);padding-top:6px"><span class="b small">الإجمالي</span><span class="b">' +
+    money(methods.reduce((n, m) => n + (byMethod[m] || 0), 0)) + '</span></div></div>';
+
+  const exps = (S.data.expenses || []).filter((e) => String(e.date || '') >= month).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  body += '<div class="row between" style="margin:14px 2px 6px"><div class="b small">مصروفات الشهر</div>' +
+    '<button class="btn sm" data-act="expense-new">' + svg('plus') + ' مصروف</button></div>';
+  body += exps.length ? '<div class="list">' + exps.map((e) =>
+    '<div class="item" data-act="expense-edit" data-id="' + e.id + '"><div class="thumb">' + svg('money') + '</div>' +
+    '<div class="grow"><div class="b small wrapname">' + esc(e.note || 'مصروف') + '</div><div class="tiny muted">' + fmtDate(e.date) + '</div></div>' +
+    '<div class="b small" style="flex:0 0 auto">' + money(e.amount) + '</div></div>').join('') + '</div>'
+    : '<div class="card small muted">مفيش مصروفات مسجلة الشهر ده.</div>';
+
+  return { title: 'فلوس', body, tab: 'money' };
+};
+
+/* ---------------- خدمات ---------------- */
+VIEWS.services = function () {
+  const month = todayISO().slice(0, 8) + '01';
+  const rows = (S.data.products || []).map((p) => {
+    let qty = 0, revenue = 0, cost = 0;
+    openOrders().forEach((o) => {
+      if (String(o.createdAt || '').slice(0, 10) < month) return;
+      (o.items || []).forEach((it) => {
+        if (it.productId !== p.id) return;
+        qty += num(it.qty || 1);
+        revenue += num(it.lineTotal);
+        cost += num(it.unitCost != null ? it.unitCost : p.purchasePrice) * num(it.qty || 1);
+      });
+    });
+    return { p, qty, revenue, cost, profit: revenue - cost, per: qty ? (revenue - cost) / qty : 0, free: aAvailable(p) };
+  }).sort((a, b) => b.profit - a.profit);
+
+  const body = rows.length ? '<div class="list">' + rows.map((r) =>
+    '<div class="card" style="margin-bottom:8px" data-act="product-edit" data-id="' + r.p.id + '">' +
+    '<div class="row between"><div class="grow"><div class="b wrapname">' + esc(r.p.name) + '</div>' +
+    '<div class="tiny muted">' + r.qty + ' اشتراك الشهر ده · متاح ' + r.free + '</div></div>' +
+    (r.profit < 0 ? '<span class="chip red">خسارة</span>' : '<span class="chip ok">' + money(r.profit) + '</span>') + '</div>' +
+    '<div class="row between tiny muted" style="margin-top:6px">' +
+    '<span>إيراد ' + money(r.revenue) + '</span><span>تكلفة ' + money(r.cost) + '</span><span>ربح/اشتراك ' + money(r.per) + '</span></div>' +
+    '</div>').join('') + '</div>' : emptyBox('مفيش خدمات', 'box');
+
+  return { title: 'خدمات', body, tab: 'services', fab: { act: 'go', route: '#/product/new', icon: 'plus', label: 'خدمة جديدة' } };
+};
+
+/* ---- shell patch: five-tab bar + money icon (keeps the split ui files untouched) ---- */
+if (typeof ICON !== 'undefined') {
+  ICON.money = ICON.money || '<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5h.01M17.5 14.5h.01"/>';
+  ICON.chat = ICON.chat || '<path d="M20 12a7.5 7.5 0 0 1-10.8 6.8L4 20l1.2-4.4A7.5 7.5 0 1 1 20 12z"/><path d="M9 11h6M9 14h4"/>';
+  ICON.send = ICON.send || '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5 20 4"/>';
+}
+if (typeof TABS !== 'undefined' && TABS.length && TABS[1] && TABS[1].id !== 'follow') {
+  TABS.length = 0;
+  TABS.push(
+    { id: 'home', route: '#/home', label: 'الرئيسية', icon: 'home' },
+    { id: 'follow', route: '#/follow', label: 'متابعة', icon: 'subs' },
+    { id: 'money', route: '#/money', label: 'فلوس', icon: 'money' },
+    { id: 'services', route: '#/services', label: 'خدمات', icon: 'box' },
+    { id: 'more', route: '#/more', label: 'المزيد', icon: 'more' }
+  );
+       }
