@@ -61,7 +61,6 @@ FORMS['setup'] = async function (form) {
   S.locked = false;
   location.hash = '#/home';
   render();
-  toast('تم إنشاء الخزنة');
 };
 
 FORMS['unlock'] = async function (form) {
@@ -74,7 +73,6 @@ FORMS['unlock'] = async function (form) {
     await loadAll();
     S.locked = false;
     render();
-    toast('أهلاً بيك');
   } catch (e) {
     renderLock('unlock', 'كلمة المرور غلط');
   }
