@@ -41,6 +41,10 @@ VIEWS.home = function () {
     body += '</div>';
   }
 
+  body += '<div class="card tight" style="margin-top:8px" data-act="go" data-route="#/assistant">' +
+    '<div class="row between"><div class="grow"><div class="b small">المساعد</div>' +
+    '<div class="tiny muted">اسألني عن عملاءك واشتراكاتك وأرباحك</div></div>' + svg('back', 'muted') + '</div></div>';
+
   body += '<div class="b small" style="margin:12px 2px 6px">آخر الطلبات</div>';
   body += recent.length ? '<div class="list">' + recent.map(orderRow).join('') + '</div>'
     : emptyBox('لسه مفيش طلبات. ابدأ من زر + تحت.', 'orders');
