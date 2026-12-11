@@ -14,7 +14,7 @@ ACTIONS['follow-filter'] = (d) => { S.ui.followFilter = d.k; render(); };
 ACTIONS['sub-snooze'] = (d) => {
   const sub = byId('subscriptions', d.id); if (!sub) return;
   const next = new Date(); next.setDate(next.getDate() + 3);
-  dbPut('subscriptions', Object.assign({}, sub, { snoozedUntil: next.toISOString().slice(0, 10) }))
+  dbPut('subscriptions', Object.assign({}, sub, { snoozedUntil: todayISO(next) }))
     .then(() => loadAll()).then(() => { render(); toast('هيتأجل 3 أيام'); });
 };
 ACTIONS['order-pay'] = (d) => {
@@ -112,6 +112,7 @@ FORMS['order-save'] = async function (form) {
     items: [{ productId, name: p.name, qty, unitPrice: unit, unitCost: num(p.purchasePrice), lineTotal: subtotal }],
     subtotal, discount: disc, total,
     paymentMethod: form.paymentMethod.value,
+    dueAt: addDays(todayISO(), num(p.durationDays) || 7),
     status: form.status.value,
     paid: form.status.value === 'مكتمل' ? total : 0,
     payments: form.status.value === 'مكتمل' ? [{ at: now, amount: total }] : [],
@@ -333,6 +334,7 @@ FORMS['sub-renew'] = async function (form) {
     items: [{ productId: s.productId, name: productName(s.productId), qty: 1, unitPrice: price, unitCost: num(p ? p.purchasePrice : 0), lineTotal: price }],
     subtotal: price, discount: 0, total: price,
     paid: price, payments: [{ at: now, amount: price }],
+    dueAt: addDays(todayISO(), days),
     paymentMethod: 'كاش', status: 'مكتمل', notes: 'تجديد',
     createdAt: now, renewalOf: s.id,
   };
@@ -386,9 +388,12 @@ FORMS['product-save'] = async function (form) {
   });
   await dbPut('products', row);
   S.ui.productLogo = null;
-  await loadAll(); go('#/products'); toast('تم حفظ الخدمة');
+  const back = S.ui.returnTo || '#/products';
+  S.ui.returnTo = null;
+  await loadAll(); go(back); toast('تم حفظ الخدمة');
 };
 ACTIONS['product-edit'] = (d) => go('#/product/' + d.id);
+ACTIONS['order-add-service'] = () => { S.ui.returnTo = '#/order/new'; go('#/product/new'); };
 ACTIONS['product-delete'] = (d) => {
   const p = byId('products', d.id); if (!p) return;
   const orders = S.data.orders.filter((o) => (o.items || []).some((it) => it.productId === p.id)).length;
@@ -552,9 +557,20 @@ FORMS['purchase-save'] = async function (form) {
     supplierId: form.dataset.sup, productId, qty, unitCost, total: qty * unitCost,
     date: form.date.value || todayISO(), note: form.note.value.trim(),
   });
+  const before = id ? byId('purchases', id) : null;
   await dbPut('purchases', row);
-  const p = byId('products', productId);
-  if (p && !id) await dbPut('products', Object.assign({}, p, { qty: num(p.qty) + qty }));
+  if (before && before.productId !== productId) {
+    const oldP = byId('products', before.productId);
+    if (oldP) await dbPut('products', Object.assign({}, oldP, { qty: Math.max(0, num(oldP.qty) - num(before.qty)) }));
+    const newP = byId('products', productId);
+    if (newP) await dbPut('products', Object.assign({}, newP, { qty: num(newP.qty) + qty }));
+  } else {
+    const p = byId('products', productId);
+    if (p) {
+      const delta = id ? qty - num(before.qty) : qty;
+      if (delta) await dbPut('products', Object.assign({}, p, { qty: Math.max(0, num(p.qty) + delta) }));
+    }
+  }
   await loadAll(); closeSheet(); render(); toast('تم تسجيل الشراء');
 };
 
@@ -598,7 +614,7 @@ ACTIONS['account-open'] = (d) => {
   const sold = seatsOf(a.id);
   const free = freeSeatsOfAccount(a.id);
   const soldList = sold.length ? sold.map((s) => '<div class="line-item"><div class="grow"><div class="small">مكان ' + s.index + ' — ' + esc(customerName(s.customerId)) + '</div>' +
-    '<div class="tiny muted">' + fmtDate(String(s.soldAt).slice(0, 10)) + '</div></div>' +
+    '<div class="tiny muted">' + fmtDate(isoLocalDate(s.soldAt)) + '</div></div>' +
     '<button class="btn icon" data-act="seat-release" data-id="' + s.id + '">' + svg('x') + '</button></div>').join('')
     : '<div class="small muted">مفيش أماكن مبيعة</div>';
   openSheet('<h2>' + esc(a.email) + '</h2><p class="sheet-sub">' + esc(productName(a.productId)) + ' · ' + sold.length + ' مبيع من ' + a.seatsTotal + '</p>' +
