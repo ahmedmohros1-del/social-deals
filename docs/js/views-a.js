@@ -17,7 +17,7 @@ VIEWS.home = function () {
       '<div class="row between"><div class="grow b small" style="color:var(--gold)">اعمل نسخة احتياطية</div>' +
       '<button class="btn sm" data-act="go" data-route="#/backup">نسخ</button></div></div>';
   } else {
-    body += '<div class="tiny muted" style="margin:0 2px 8px">آخر نسخة احتياطية ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)) + '</div>';
+    body += '<div class="tiny muted" style="margin:0 2px 8px">آخر نسخة احتياطية ' + fmtDate(isoLocalDate(S.meta.lastBackupAt)) + '</div>';
   }
 
   body += '<div class="grid3">' +
@@ -56,7 +56,7 @@ function orderRow(o) {
   return '<div class="item" data-act="go" data-route="#/order/' + o.id + '">' +
     '<div class="thumb" style="font-size:14px">' + esc(String(o.number || '').slice(-3)) + '</div>' +
     '<div class="grow"><div class="b wrapname">' + esc(customerName(o.customerId)) + '</div>' +
-    '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · ' + esc(o.paymentMethod || '') + '</div></div>' +
+    '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(isoLocalDate(o.createdAt)) + ' · ' + esc(o.paymentMethod || '') + '</div></div>' +
     '<div style="text-align:end;flex:0 0 auto"><div class="b small" style="white-space:nowrap">' + money(o.total) + '</div>' + statusChip(o.status) + '</div>' +
     '<button class="btn icon" style="flex:0 0 auto" data-act="order-edit-status" data-id="' + o.id + '" aria-label="تعديل الطلب">' + svg('edit') + '</button></div>';
 }
@@ -82,7 +82,7 @@ VIEWS['order/new'] = function () {
       title: 'طلب جديد', back: '#/orders', tab: 'orders', body:
         '<div class="card"><div class="b" style="margin-bottom:6px">محتاج خدمة الأول</div>' +
         '<div class="small muted" style="margin-bottom:12px">ضيف خدمة بسعر البيع ومدة الاشتراك (Spotify، YouTube Premium، Gemini...)، وبعدها تقدر تعمل طلبات.</div>' +
-        '<button class="btn block" data-act="go" data-route="#/product/new">إضافة خدمة</button></div>',
+        '<button class="btn block" data-act="order-add-service">إضافة خدمة</button></div>',
     };
   }
   const custOpts = custs.map((c) => '<option value="' + c.id + '">' + esc(c.name) + (c.phone ? ' — ' + ltr(c.phone) : '') + '</option>').join('');
@@ -203,7 +203,7 @@ VIEWS.order = function (id) {
   const acc = seat ? byId('accounts', seat.accountId) : null;
   let body = '<div class="card">' +
     '<div class="row between"><div><div class="b" style="font-size:18px">' + esc(o.number) + '</div>' +
-    '<div class="tiny muted">' + fmtDate(String(o.createdAt).slice(0, 10)) + '</div></div>' + statusChip(o.status) + '</div>' +
+    '<div class="tiny muted">' + fmtDate(isoLocalDate(o.createdAt)) + '</div></div>' + statusChip(o.status) + '</div>' +
     '<div class="spacer"></div>' +
     '<div class="row"><div class="avatar">' + esc((c ? c.name : '؟').slice(0, 1)) + '</div><div class="grow">' +
     '<div class="b">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
