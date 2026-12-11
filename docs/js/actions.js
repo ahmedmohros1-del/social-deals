@@ -107,6 +107,7 @@ FORMS['order-save'] = async function (form) {
   const total = Math.max(0, subtotal - disc);
   const number = await nextOrderNumber();
   const now = new Date().toISOString();
+  const paidNow = (form.paid && form.paid.value !== '') ? Math.min(total, Math.max(0, num(form.paid.value))) : total;
   const order = {
     id: uid(), number, customerId,
     items: [{ productId, name: p.name, qty, unitPrice: unit, unitCost: num(p.purchasePrice), lineTotal: subtotal }],
@@ -114,8 +115,8 @@ FORMS['order-save'] = async function (form) {
     paymentMethod: form.paymentMethod.value,
     dueAt: addDays(todayISO(), num(p.durationDays) || 7),
     status: form.status.value,
-    paid: form.status.value === 'مكتمل' ? total : 0,
-    payments: form.status.value === 'مكتمل' ? [{ at: now, amount: total }] : [],
+    paid: paidNow,
+    payments: paidNow > 0 ? [{ at: now, amount: paidNow }] : [],
     notes: (form.notes.value || '').trim(),
     createdAt: now,
   };
