@@ -30,7 +30,6 @@ function renderLock(mode, errText) {
     (isSetup ? '<div class="field"><label>تأكيد كلمة المرور</label><input name="pw2" type="password" required></div>' : '') +
     '<button class="btn block" type="submit">' + (isSetup ? 'إنشاء وفتح' : 'فتح') + '</button>' +
     '</form>' +
-    (isSetup ? '' : '<div class="hint" style="margin-top:10px;text-align:center">نسيت كلمة المرور؟ مفيش استرجاع. التحذير الكامل في المزيد ← الأمان.</div>') +
     '</div>';
 }
 
