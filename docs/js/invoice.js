@@ -83,7 +83,7 @@ function drawInvoice(order) {
   ctx.fillStyle = BRAND.ink;
   ctx.font = '700 14px "Segoe UI", Tahoma, Arial';
   ctx.textAlign = 'right'; ctx.fillText('الصنف', W - pad, y);
-  ctx.textAlign = 'center'; ctx.fillText('الكمية', 300, y);
+  ctx.textAlign = 'center'; ctx.fillText('العدد', 300, y);
   ctx.fillText('سعر الوحدة', 210, y);
   ctx.textAlign = 'left'; ctx.fillText('الإجمالي', pad, y);
   y += 12;
