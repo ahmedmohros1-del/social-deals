@@ -53,7 +53,8 @@ function orderRow(o) {
     '<div class="thumb" style="font-size:14px">' + esc(String(o.number || '').slice(-3)) + '</div>' +
     '<div class="grow"><div class="b wrapname">' + esc(customerName(o.customerId)) + '</div>' +
     '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · ' + esc(o.paymentMethod || '') + '</div></div>' +
-    '<div style="text-align:end;flex:0 0 auto"><div class="b small" style="white-space:nowrap">' + money(o.total) + '</div>' + statusChip(o.status) + '</div></div>';
+    '<div style="text-align:end;flex:0 0 auto"><div class="b small" style="white-space:nowrap">' + money(o.total) + '</div>' + statusChip(o.status) + '</div>' +
+    '<button class="btn icon" style="flex:0 0 auto" data-act="order-edit-status" data-id="' + o.id + '" aria-label="تعديل الطلب">' + svg('edit') + '</button></div>';
 }
 
 /* ---------------- orders list ---------------- */
@@ -250,7 +251,8 @@ VIEWS.customers = function () {
         '<div class="avatar">' + esc(c.name.slice(0, 1)) + '</div>' +
         '<div class="grow"><div class="b wrapname">' + esc(c.name) + '</div>' +
         '<div class="tiny muted">' + (c.phone ? ltr(c.phone) : 'بدون رقم') + ' · ' + n + ' طلب</div></div>' +
-        '<div class="b small">' + money(paid) + '</div></div>';
+        '<div class="b small" style="flex:0 0 auto;white-space:nowrap">' + money(paid) + '</div>' +
+        '<button class="btn icon" style="flex:0 0 auto" data-act="customer-edit" data-id="' + c.id + '" aria-label="تعديل العميل">' + svg('edit') + '</button></div>';
     }).join('') + '</div>' : emptyBox(q ? 'مفيش نتائج للبحث' : 'مفيش عملاء لسه', 'users'));
   return { title: 'العملاء', body, tab: 'customers', fab: { act: 'customer-new', icon: 'plus', label: 'عميل جديد' } };
 };
