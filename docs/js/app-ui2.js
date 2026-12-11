@@ -29,7 +29,7 @@ function render() {
   $('#view').innerHTML = out.body || '';
   $('#tabbar').innerHTML = tabbarHTML(out.tab || String(name).split('/')[0]);
   const fab = $('#fab');
-  if (out.fab) { fab.className = 'fab'; fab.innerHTML = svg(out.fab.icon || 'plus'); fab.dataset.act = out.fab.act; fab.dataset.id = out.fab.id || ''; fab.setAttribute('aria-label', out.fab.label || 'إضافة'); }
+  if (out.fab) { fab.className = 'fab'; fab.innerHTML = svg(out.fab.icon || 'plus'); fab.dataset.act = out.fab.act; fab.dataset.id = out.fab.id || ''; fab.dataset.route = out.fab.route || ''; fab.setAttribute('aria-label', out.fab.label || 'إضافة'); }
   else fab.className = 'fab hidden';
   if (out.after) setTimeout(out.after, 0);
   window.scrollTo(0, 0);
