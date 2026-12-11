@@ -5,36 +5,36 @@ const VIEWS = {};
 
 /* ---------------- dashboard ---------------- */
 VIEWS.home = function () {
-  const sales = orderTotalPaid();
   const orders = S.data.orders.length;
   const customers = S.data.customers.length;
   const active = activeSubs().length;
   const exp = expiringSubs(2);
-  const recent = S.data.orders.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 3);
+  const recent = S.data.orders.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 2);
   let body = '';
 
   if (needsBackup()) {
-    body += '<div class="card tight" style="background:var(--gold-soft);border-color:transparent;margin-bottom:8px">' +
+    body += '<div class="card tight" style="background:var(--gold-soft);border-color:transparent">' +
       '<div class="row between"><div class="grow b small" style="color:var(--gold)">اعمل نسخة احتياطية</div>' +
       '<button class="btn sm" data-act="go" data-route="#/backup">نسخ</button></div></div>';
+  } else {
+    body += '<div class="tiny muted" style="margin:0 2px 8px">آخر نسخة احتياطية ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)) + '</div>';
   }
 
-  body += '<div class="grid2">' +
-    '<div class="stat"><div class="k">إجمالي المبيعات</div><div class="v">' + money(sales) + '</div></div>' +
+  body += '<div class="grid3">' +
     '<div class="stat"><div class="k">الطلبات</div><div class="v">' + orders + '</div></div>' +
     '<div class="stat"><div class="k">العملاء</div><div class="v">' + customers + '</div></div>' +
-    '<div class="stat"><div class="k">اشتراكات نشطة</div><div class="v">' + active + '</div></div>' +
+    '<div class="stat"><div class="k">نشطة</div><div class="v">' + active + '</div></div>' +
     '</div>';
 
   if (exp.length) {
-    body += '<div class="card">' +
+    body += '<div class="card" style="margin-top:8px">' +
       '<div class="row between" style="margin-bottom:6px"><div class="b small">تنتهي خلال يومين</div>' +
       '<span class="chip gold">' + exp.length + '</span></div>';
     body += exp.map((s) => {
       const c = byId('customers', s.customerId);
-      return '<div class="item" style="margin-top:8px" data-act="go" data-route="#/sub/' + s.id + '">' +
+      return '<div class="item" style="margin-top:6px" data-act="go" data-route="#/sub/' + s.id + '">' +
         '<div class="avatar">' + esc((c ? c.name : '؟').slice(0, 1)) + '</div>' +
-        '<div class="grow"><div class="b ellipsis">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
+        '<div class="grow"><div class="b small ellipsis">' + esc(c ? c.name : 'عميل محذوف') + '</div>' +
         '<div class="tiny muted ellipsis">' + esc(productName(s.productId)) + '</div></div>' +
         subChip(s) + '</div>';
     }).join('');
@@ -230,7 +230,7 @@ VIEWS.customers = function () {
         '<div class="tiny muted">' + (c.phone ? ltr(c.phone) : 'بدون رقم') + ' · ' + n + ' طلب</div></div>' +
         '<div class="b small">' + money(paid) + '</div></div>';
     }).join('') + '</div>' : emptyBox(q ? 'مفيش نتائج للبحث' : 'مفيش عملاء لسه', 'users'));
-  return { title: 'العملاء', sub: rows.length + ' عميل', body, tab: 'customers', fab: { act: 'customer-new', icon: 'plus', label: 'عميل جديد' } };
+  return { title: 'العملاء', body, tab: 'customers', fab: { act: 'customer-new', icon: 'plus', label: 'عميل جديد' } };
 };
 
 VIEWS.customer = function (id) {
