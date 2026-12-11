@@ -10,13 +10,12 @@ VIEWS.home = function () {
   const customers = S.data.customers.length;
   const active = activeSubs().length;
   const exp = expiringSubs(2);
-  const recent = S.data.orders.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 4);
+  const recent = S.data.orders.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 3);
   let body = '';
 
   if (needsBackup()) {
-    body += '<div class="card tight" style="background:var(--gold-soft);border-color:transparent">' +
-      '<div class="row between"><div class="grow"><div class="b small" style="color:var(--gold)">اعمل نسخة احتياطية</div>' +
-      '<div class="tiny" style="color:var(--gold)">البيانات على جهازك فقط. لو اتمسحت بيانات المتصفح هتضيع.</div></div>' +
+    body += '<div class="card tight" style="background:var(--gold-soft);border-color:transparent;margin-bottom:8px">' +
+      '<div class="row between"><div class="grow b small" style="color:var(--gold)">اعمل نسخة احتياطية</div>' +
       '<button class="btn sm" data-act="go" data-route="#/backup">نسخ</button></div></div>';
   }
 
@@ -27,11 +26,10 @@ VIEWS.home = function () {
     '<div class="stat"><div class="k">اشتراكات نشطة</div><div class="v">' + active + '</div></div>' +
     '</div>';
 
-  body += '<div class="card" style="margin-top:12px">' +
-    '<div class="row between" style="margin-bottom:8px"><div class="b">تنتهي خلال يومين</div>' +
-    '<span class="' + (exp.length ? 'chip gold' : 'chip gray') + '">' + exp.length + '</span></div>';
-  if (!exp.length) body += '<div class="small muted">مفيش اشتراكات قربت تخلص.</div>';
-  else {
+  if (exp.length) {
+    body += '<div class="card">' +
+      '<div class="row between" style="margin-bottom:6px"><div class="b small">تنتهي خلال يومين</div>' +
+      '<span class="chip gold">' + exp.length + '</span></div>';
     body += exp.map((s) => {
       const c = byId('customers', s.customerId);
       return '<div class="item" style="margin-top:8px" data-act="go" data-route="#/sub/' + s.id + '">' +
@@ -40,19 +38,14 @@ VIEWS.home = function () {
         '<div class="tiny muted ellipsis">' + esc(productName(s.productId)) + '</div></div>' +
         subChip(s) + '</div>';
     }).join('');
+    body += '</div>';
   }
-  body += '</div>';
 
-  body += '<div class="row between" style="margin:16px 2px 8px"><div class="b">آخر الطلبات</div>' +
-    '<button class="btn sm ghost" data-act="go" data-route="#/orders">الكل</button></div>';
+  body += '<div class="b small" style="margin:12px 2px 6px">آخر الطلبات</div>';
   body += recent.length ? '<div class="list">' + recent.map(orderRow).join('') + '</div>'
     : emptyBox('لسه مفيش طلبات. ابدأ من زر + تحت.', 'orders');
 
-  body += '<div class="spacer"></div><div class="card tight"><div class="row between">' +
-    '<div class="grow"><div class="b small">طلب سريع</div><div class="tiny muted">بيع اشتراك لعميل</div></div>' +
-    '<button class="btn sm" data-act="go" data-route="#/order/new">' + svg('plus') + ' طلب جديد</button></div></div>';
-
-  return { title: 'Social Deals', sub: 'كل حاجة على جهازك', body, tab: 'home' };
+  return { title: 'Social Deals', body, tab: 'home' };
 };
 
 function orderRow(o) {
@@ -105,8 +98,7 @@ VIEWS['order/new'] = function () {
     '<div class="field"><label>الخصم (ج.م)</label><input name="discount" id="f_discount" type="number" inputmode="decimal" min="0" step="0.5" value="0"></div>' +
     '</div>' +
     '<div class="field"><label>طريقة الدفع</label><select name="paymentMethod">' +
-    ['كاش', 'فودافون كاش', 'إنستاباي', 'تحويل بنكي', 'أخرى'].map((m) => '<option>' + m + '</option>').join('') + '</select>' +
-    '<div class="hint">طريقة الدفع بس، مفيش أي بيانات كروت بتتخزن في التطبيق.</div></div>' +
+    ['كاش', 'فودافون كاش', 'إنستاباي', 'تحويل بنكي', 'أخرى'].map((m) => '<option>' + m + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>الحالة</label><select name="status">' +
     ['مكتمل', 'جديد', 'قيد التنفيذ'].map((m) => '<option>' + m + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>ملاحظات</label><input name="notes" type="text" placeholder="اختياري"></div>' +
@@ -136,18 +128,18 @@ function orderRefresh() {
   const hasSeats = productHasSeats(pid);
   const free = freeSeatsOfProduct(pid);
   stock.textContent = hasSeats
-    ? 'المنتج ده ليه حسابات مشتركة · الأماكن الفاضية: ' + free + ' من ' + accountsOfProduct(pid).reduce((n, a) => n + a.seatsTotal, 0)
-    : 'المتاح في المخزون: ' + (p.qty || 0);
+    ? (free ? 'أماكن فاضية: ' + free : 'كل الأماكن مبيعة')
+    : (num(p.qty) > 0 ? '' : 'الكمية خلصت');
   if (hasSeats) {
     qty.value = 1; qty.disabled = true;
     if (!S.ui.orderSeat || !S.ui.orderSeat.accountId || byId('accounts', S.ui.orderSeat.accountId)?.productId !== pid) S.ui.orderSeat = null;
-    let html = '<label class="b small" style="display:block;margin-bottom:6px">اختار مكان في حساب</label>';
+    let html = '<label class="b small" style="display:block;margin-bottom:5px">اختار مكان في حساب</label>';
     if (!free) html += '<div class="warn red">كل الأماكن في حسابات المنتج ده مبيعة. مينفعش تبيع نفس المكان مرتين.</div>';
     else {
       html += accountsOfProduct(pid).map((a) => {
         const seats = freeSeatsOfAccount(a.id);
         if (!seats.length) return '';
-        return '<div style="margin-bottom:10px"><div class="tiny muted" style="margin-bottom:5px">' + esc(a.email) + ' · ' + seats.length + ' مكان فاضي</div>' +
+        return '<div style="margin-bottom:8px"><div class="tiny muted" style="margin-bottom:4px">' + esc(a.email) + '</div>' +
           '<div class="row wrap">' + seats.map((i) => {
             const sel = S.ui.orderSeat && S.ui.orderSeat.accountId === a.id && S.ui.orderSeat.index === i;
             return '<button type="button" class="seat ' + (sel ? 'sel' : '') + '" data-act="pick-seat" data-acc="' + a.id + '" data-i="' + i + '">مكان ' + i + '</button>';
