@@ -36,11 +36,11 @@ const B64 = {
    Storage: IndexedDB only (never localStorage for business data)
    ============================================================ */
 const DB_NAME = 'subscription_pro';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_DEFS = {
   meta: 'key', platforms: 'id', categories: 'id', products: 'id', suppliers: 'id',
   purchases: 'id', accounts: 'id', seats: 'id', customers: 'id', orders: 'id',
-  subscriptions: 'id', renewals: 'id',
+  subscriptions: 'id', renewals: 'id', expenses: 'id',
 };
 let db = null;
 function openDB() {
@@ -138,10 +138,10 @@ const S = {
   route: '#/home',
   data: {
     platforms: [], categories: [], products: [], suppliers: [], purchases: [],
-    accounts: [], seats: [], customers: [], orders: [], subscriptions: [], renewals: [],
+    accounts: [], seats: [], customers: [], orders: [], subscriptions: [], renewals: [], expenses: [],
   },
   meta: {},
-  ui: { orderSeat: null, orderProduct: null, orderCustomer: null, productLogo: null, filter: 'all', custQuery: '' },
+  ui: { orderSeat: null, orderProduct: null, orderCustomer: null, productLogo: null, filter: 'all', custQuery: '', followFilter: 'd3' },
 };
 const STORES = Object.keys(STORE_DEFS).filter((s) => s !== 'meta');
 async function loadAll() {
