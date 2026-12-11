@@ -32,7 +32,7 @@ VIEWS.sub = function (id) {
   const renewals = S.data.renewals.filter((r) => r.subscriptionId === s.id).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   const seat = s.seatId ? byId('seats', s.seatId) : null;
   const acc = seat ? byId('accounts', seat.accountId) : null;
-  let body = '<div class="card"><div class="row between"><div class="b" style="font-size:16px">' + esc(productName(s.productId)) + '</div>' + subChip(s) + '</div>' +
+  let body = '<div class="card"><div class="row between"><div class="b" style="font-size:17px">' + esc(productName(s.productId)) + '</div>' + subChip(s) + '</div>' +
     '<div class="small muted" style="margin-top:2px">' + esc(c ? c.name : 'عميل محذوف') + (c && c.phone ? ' · ' + ltr(c.phone) : '') + '</div>' +
     '<div class="dl" style="margin-top:12px">' +
     '<dt>البداية</dt><dd>' + fmtDate(s.startAt) + '</dd>' +
@@ -170,7 +170,7 @@ VIEWS.supplier = function (id) {
   if (!s) return { title: 'المورد', back: '#/suppliers', body: emptyBox('المورد مش موجود') };
   const buys = S.data.purchases.filter((p) => p.supplierId === s.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const total = buys.reduce((n, b) => n + num(b.total), 0);
-  let body = '<div class="card"><div class="row between"><div><div class="b" style="font-size:16px">' + esc(s.name) + '</div>' +
+  let body = '<div class="card"><div class="row between"><div><div class="b" style="font-size:17px">' + esc(s.name) + '</div>' +
     '<div class="small muted">' + (s.phone ? ltr(s.phone) : 'بدون رقم') + '</div></div>' +
     '<div style="text-align:end"><div class="tiny muted">إجمالي المشتريات</div><div class="b">' + money(total) + '</div></div></div>' +
     (s.note ? '<div class="small" style="margin-top:8px">' + esc(s.note) + '</div>' : '') +
