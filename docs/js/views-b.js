@@ -53,7 +53,7 @@ VIEWS.sub = function (id) {
   body += '<div class="card" style="margin-top:12px"><div class="b small" style="margin-bottom:6px">سجل التجديدات</div>' +
     (renewals.length ? renewals.map((r) => '<div class="line-item"><div class="grow"><div class="small">' +
       fmtDate(r.startAt) + ' → ' + fmtDate(r.endAt) + '</div>' +
-      '<div class="tiny muted">' + fmtDate(String(r.createdAt).slice(0, 10)) + (r.note ? ' · ' + esc(r.note) : '') + '</div></div>' +
+      '<div class="tiny muted">' + fmtDate(isoLocalDate(r.createdAt)) + (r.note ? ' · ' + esc(r.note) : '') + '</div></div>' +
       '<div class="b small">' + money(r.price) + '</div></div>').join('')
       : '<div class="small muted">مفيش تجديدات مسجلة</div>') + '</div>';
 
@@ -75,7 +75,7 @@ VIEWS.more = function () {
     ['#/suppliers', 'الموردون والمشتريات', S.data.suppliers.length + ' مورد', 'truck'],
     ['#/accounts', 'الحسابات المشتركة', S.data.accounts.length + ' حساب', 'key'],
     ['#/assistant', 'المساعد', 'اسأل عن بياناتك', 'chat'],
-    ['#/backup', 'النسخ الاحتياطي', needsBackup() ? 'محتاج نسخة' : 'آخر نسخة ' + fmtDate(String(S.meta.lastBackupAt || '').slice(0, 10)), 'db'],
+    ['#/backup', 'النسخ الاحتياطي', needsBackup() ? 'محتاج نسخة' : 'آخر نسخة ' + fmtDate(isoLocalDate(S.meta.lastBackupAt)), 'db'],
     ['#/security', 'الأمان وكلمة المرور', '', 'lock'],
   ];
   const body = '<div class="list">' + items.map(([route, title, sub, icon]) =>
@@ -220,7 +220,7 @@ VIEWS.backup = function () {
   const body = '<div class="card">' +
     '<div class="b">نسخة احتياطية مشفرة</div>' +
     '<div class="small muted" style="margin-top:4px">الملف بيتشفر بكلمة مرور تختارها انت. من غير كلمة المرور دي الملف مش هيتفتح، ومفيش استرجاع لو نسيتها.</div>' +
-    '<div class="dl" style="margin-top:12px"><dt>آخر نسخة</dt><dd>' + (last ? fmtDate(String(last).slice(0, 10)) : 'مفيش') + '</dd>' +
+    '<div class="dl" style="margin-top:12px"><dt>آخر نسخة</dt><dd>' + (last ? fmtDate(isoLocalDate(last)) : 'مفيش') + '</dd>' +
     '<dt>الحالة</dt><dd>' + (needsBackup() ? '<span class="chip gold">محتاج نسخة</span>' : '<span class="chip ok">تمام</span>') + '</dd></div>' +
     '<button class="btn block" style="margin-top:14px" data-act="backup-export">' + svg('download') + ' تصدير نسخة</button>' +
     '</div>' +
@@ -256,9 +256,13 @@ function orderPaidOf(o) {
 }
 function owesOf(o) { return Math.max(0, num(o.total) - orderPaidOf(o)); }
 function openOrders() { return (S.data.orders || []).filter((o) => o.status !== 'ملغي'); }
+function dueDateOf(o) {
+  if (o.dueAt) return o.dueAt;
+  const base = isoLocalDate(o.createdAt) || todayISO();
+  return addDays(base, 7);
+}
 function dueBucket(o) {
-  const age = Math.round((new Date(todayISO()) - new Date(String(o.createdAt || '').slice(0, 10))) / 86400000);
-  return age > 7 ? 'overdue' : 'soon';
+  return daysLeft(dueDateOf(o)) < 0 ? 'overdue' : 'soon';
 }
 function masterFlag(a) {
   const free = freeSeatsOfAccount(a.id);
@@ -313,8 +317,10 @@ const FOLLOW_FILTERS = [['today', 'النهاردة'], ['tomorrow', 'بكره'],
 
 VIEWS.follow = function () {
   const f = S.ui.followFilter || 'd3';
+  const today = todayISO();
   const rows = (S.data.subscriptions || []).filter((s) => {
     if (s.cancelled) return false;
+    if (s.snoozedUntil && s.snoozedUntil >= today) return false;
     const d = daysLeft(s.endAt);
     if (f === 'today') return d === 0;
     if (f === 'tomorrow') return d === 1;
@@ -377,7 +383,7 @@ VIEWS.money = function () {
     const paid = orderPaidOf(o);
     return '<div class="card" style="margin-bottom:8px">' +
       '<div class="row between"><div class="grow"><div class="b wrapname">' + esc(customerName(o.customerId)) + '</div>' +
-      '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(String(o.createdAt || '').slice(0, 10)) + ' · دفع ' + money(paid) + ' من ' + money(o.total) + '</div></div>' +
+      '<div class="tiny muted clamp2">' + esc(o.number) + ' · ' + fmtDate(isoLocalDate(o.createdAt)) + ' · دفع ' + money(paid) + ' من ' + money(o.total) + '</div></div>' +
       '<span class="chip ' + (dueBucket(o) === 'overdue' ? 'red' : 'gold') + '">عليه ' + money(owesOf(o)) + '</span></div>' +
       '<div class="grid2" style="margin-top:8px">' +
       '<button class="btn sm" data-act="order-pay" data-id="' + o.id + '">سجّل دفع</button>' +
@@ -388,7 +394,7 @@ VIEWS.money = function () {
   const month = todayISO().slice(0, 8) + '01';
   const byMethod = {};
   openOrders().forEach((o) => {
-    const d = String(o.createdAt || '').slice(0, 10);
+    const d = isoLocalDate(o.createdAt);
     if (d < month) return;
     const p = orderPaidOf(o);
     if (p <= 0) return;
@@ -419,7 +425,7 @@ VIEWS.services = function () {
   const rows = (S.data.products || []).map((p) => {
     let qty = 0, revenue = 0, cost = 0;
     openOrders().forEach((o) => {
-      if (String(o.createdAt || '').slice(0, 10) < month) return;
+      if (isoLocalDate(o.createdAt) < month) return;
       (o.items || []).forEach((it) => {
         if (it.productId !== p.id) return;
         qty += num(it.qty || 1);
@@ -457,4 +463,4 @@ if (typeof TABS !== 'undefined' && TABS.length && TABS[1] && TABS[1].id !== 'fol
     { id: 'services', route: '#/services', label: 'خدمات', icon: 'box' },
     { id: 'more', route: '#/more', label: 'المزيد', icon: 'more' }
   );
-       }
+}
